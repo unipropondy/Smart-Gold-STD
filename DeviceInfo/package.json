@@ -1,0 +1,10 @@
+{
+  "name": "device-info-service",
+  "version": "1.0.0",
+  "description": "Smart Gold Windows Device Info Service",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {}
+}

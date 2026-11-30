@@ -78,53 +78,51 @@ const PremiumInput = ({ icon, placeholder, secureTextEntry, value, onChangeText,
   );
 };
 
+// Function to retrieve actual client Windows PC name from local DeviceInfo service (port 5005)
+const getClientWindowsPcName = async (): Promise<string | null> => {
+  // If running in Electron, use the exposed desktop bridge
+  if (typeof window !== 'undefined' && (window as any).desktopAPI?.getComputerName) {
+    const directName = (window as any).desktopAPI.getComputerName();
+    if (directName) return String(directName).trim();
+  }
+
+  // On native mobile (e.g. Android APK), bypass local Windows DeviceInfo check
+  if (Platform.OS !== 'web') {
+    return 'ANDROID_DEVICE';
+  }
+
+  const candidateUrls = [
+    'http://127.0.0.1:5005/system-info',
+    'http://localhost:5005/system-info'
+  ];
+
+  for (const url of candidateUrls) {
+    try {
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json && json.success && json.computerName) {
+          return String(json.computerName).trim();
+        }
+      }
+    } catch (_) {
+      // Continue to next candidate URL
+    }
+  }
+
+  // If local DeviceInfo service is not reachable, return null (do NOT fall back to Railway hostname)
+  return null;
+};
+
 export default function LoginScreen() {
   const { setUserSession } = useUserPermissions();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-
-  // Local PC Name state & loading
-  const [retrievedPcName, setRetrievedPcName] = useState('');
-  const [pcStatusMsg, setPcStatusMsg] = useState('');
-  const [pcLoading, setPcLoading] = useState(false);
-
-  // Function to call http://127.0.0.1:5005/system-info
-  const handleGetPcName = async () => {
-    setPcLoading(true);
-    setPcStatusMsg('');
-    try {
-      const response = await fetch('http://127.0.0.1:5005/system-info', {
-        method: 'GET',
-        headers: { 'Content-Type': 'application/json' }
-      });
-
-      if (!response.ok) {
-        throw new Error('Local service responded with error status');
-      }
-
-      const data = await response.json();
-
-      if (data.success && data.pcName) {
-        const pcName = String(data.pcName).trim();
-        setRetrievedPcName(pcName);
-        setPcStatusMsg('');
-        console.log('%c====================================', 'color: #2E7D32; font-weight: bold;');
-        console.log('%c💻 RETRIEVED WINDOWS PC NAME:', 'color: #2E7D32; font-size: 15px; font-weight: bold;', pcName);
-        console.log('%c====================================', 'color: #2E7D32; font-weight: bold;');
-      } else {
-        setRetrievedPcName('');
-        setPcStatusMsg('Unable to retrieve Windows PC name. Please check whether the local service is running.');
-      }
-    } catch (err: any) {
-      console.error('Failed to connect to local service (127.0.0.1:5005):', err);
-      setRetrievedPcName('');
-      setPcStatusMsg('Unable to retrieve Windows PC name. Please check whether the local service is running.');
-    } finally {
-      setPcLoading(false);
-    }
-  };
 
   const handleLogin = async () => {
     Keyboard.dismiss();
@@ -136,6 +134,22 @@ export default function LoginScreen() {
     }
 
     setLoading(true);
+
+    // 1. Retrieve actual client Windows PC name from local DeviceInfo service
+    const clientPc = await getClientWindowsPcName();
+
+    // 2. Display the retrieved PC name in the browser console
+    console.log('%c====================================================', 'color: #E6AF2E; font-weight: bold;');
+    console.log('%c💻 RETRIEVED CLIENT PC NAME:', 'color: #E6AF2E; font-size: 15px; font-weight: bold;', clientPc || '(NOT AVAILABLE)');
+    console.log('%c====================================================', 'color: #E6AF2E; font-weight: bold;');
+
+    // 3. If local DeviceInfo service is unavailable, show clear error and do NOT proceed
+    if (!clientPc) {
+      setErrorMsg('Unable to retrieve Windows PC name. Please ensure DeviceInfo service is running.');
+      setLoading(false);
+      return;
+    }
+
     try {
       const response = await fetch(`${API_BASE_URL}/login`, {
         method: 'POST',
@@ -143,6 +157,7 @@ export default function LoginScreen() {
         body: JSON.stringify({
           username,
           password,
+          pcName: clientPc,
         })
       });
 
@@ -281,43 +296,6 @@ export default function LoginScreen() {
               </>
             )}
           </TouchableOpacity>
-
-          {/* Designated Section: Retrieve Actual Windows PC Name using local service */}
-          <View style={styles.pcSection}>
-            <TouchableOpacity
-              style={styles.pcBtn}
-              onPress={handleGetPcName}
-              disabled={pcLoading}
-              activeOpacity={0.7}
-            >
-              {pcLoading ? (
-                <ActivityIndicator size="small" color="#9E6D08" />
-              ) : (
-                <>
-                  <Ionicons name="desktop-outline" size={15} color="#9E6D08" style={{ marginRight: 6 }} />
-                  <Text style={styles.pcBtnText}>Get PC Name</Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            {/* Display Retrieved PC Name */}
-            {retrievedPcName ? (
-              <View style={styles.pcSuccessCard}>
-                <Ionicons name="checkmark-circle" size={15} color="#2E7D32" style={{ marginRight: 6 }} />
-                <Text style={styles.pcSuccessText}>
-                  Windows PC Name: <Text style={{ fontWeight: 'bold' }}>{retrievedPcName}</Text>
-                </Text>
-              </View>
-            ) : null}
-
-            {/* Display Error if local service is not running */}
-            {pcStatusMsg ? (
-              <View style={styles.pcErrorCard}>
-                <Ionicons name="alert-circle" size={15} color="#C62828" style={{ marginRight: 6, marginTop: 1 }} />
-                <Text style={styles.pcErrorText}>{pcStatusMsg}</Text>
-              </View>
-            ) : null}
-          </View>
         </View>
 
       </KeyboardAvoidingView>
@@ -479,66 +457,5 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 12,
     fontSize: 11,
-  },
-  pcSection: {
-    marginTop: 18,
-    width: '100%',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: '#F0E5D0',
-    paddingTop: 14,
-  },
-  pcBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FAF5EA',
-    borderColor: '#E8DCB8',
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    width: '100%',
-  },
-  pcBtnText: {
-    color: '#9E6D08',
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  pcSuccessCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#E8F5E9',
-    borderColor: '#A5D6A7',
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    marginTop: 10,
-    width: '100%',
-  },
-  pcSuccessText: {
-    color: '#1B5E20',
-    fontSize: 12,
-    flex: 1,
-  },
-  pcErrorCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    backgroundColor: '#FFEBEE',
-    borderColor: '#FFCDD2',
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    marginTop: 10,
-    width: '100%',
-  },
-  pcErrorText: {
-    color: '#C62828',
-    fontSize: 11,
-    lineHeight: 15,
-    flex: 1,
   },
 });

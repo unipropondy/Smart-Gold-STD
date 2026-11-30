@@ -46,3 +46,11 @@ app-example
 
 .env.*
 !.env.example
+
+# Electron builds and large binary artifacts
+dist-electron/
+*.exe
+*.asar
+DeviceInfo/*.exe
+DeviceInfo/*.log
+
