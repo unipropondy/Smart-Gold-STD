@@ -277,6 +277,47 @@ export default function PosScreen() {
     }
   }, [searchParams.paymentSuccess]);
 
+  // Auto-map TerminalCode & LocationCode from LocalStorage/AsyncStorage on mount
+  useEffect(() => {
+    const loadTerminalFromStorage = async () => {
+      let tCode = '';
+      let lCode = '';
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        try {
+          const tStr = window.localStorage.getItem('terminalConfig');
+          if (tStr) {
+            const tObj = JSON.parse(tStr);
+            tCode = tObj.TerminalCode || tObj.terminalCode || '';
+            lCode = tObj.LocationCode || tObj.locationCode || '';
+          }
+          if (!tCode) tCode = window.localStorage.getItem('TerminalCode') || '';
+          if (!lCode) lCode = window.localStorage.getItem('LocationCode') || '';
+        } catch (_) {}
+      }
+      if (!tCode) {
+        try {
+          const tStr = await AsyncStorage.getItem('@terminal_config');
+          if (tStr) {
+            const tObj = JSON.parse(tStr);
+            tCode = tObj.TerminalCode || tObj.terminalCode || '';
+            lCode = tObj.LocationCode || tObj.locationCode || '';
+          }
+          if (!tCode) tCode = (await AsyncStorage.getItem('@terminal_code')) || '';
+          if (!lCode) lCode = (await AsyncStorage.getItem('@terminal_location')) || '';
+        } catch (_) {}
+      }
+      if (tCode) {
+        const trimmedCode = tCode.trim();
+        setHeaderState(prev => ({
+          ...prev,
+          TerminalCode: prev.TerminalCode || trimmedCode,
+          LocationCode: prev.LocationCode || lCode.trim(),
+        }));
+      }
+    };
+    loadTerminalFromStorage();
+  }, []);
+
   // Line Totals calculations matching pos.txt txtSMC_LostFocus / txtGoldLoss_LostFocus
   useEffect(() => {
     const weight = parseFloat(currentDetail.Weight) || 0;
@@ -918,14 +959,37 @@ export default function PosScreen() {
       const loggedUser = await getLoggedInUser();
       const currentUserId = loggedUser.userId || 'ADMIN';
 
+      let resolvedTerminalCode = headerState.TerminalCode;
+      let resolvedLocationCode = headerState.LocationCode;
+      if (!resolvedTerminalCode || resolvedTerminalCode === 'ADMIN') {
+        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+          try {
+            const tStr = window.localStorage.getItem('terminalConfig');
+            if (tStr) {
+              const tObj = JSON.parse(tStr);
+              resolvedTerminalCode = tObj.TerminalCode || tObj.terminalCode || '';
+              if (!resolvedLocationCode) resolvedLocationCode = tObj.LocationCode || tObj.locationCode || '';
+            }
+            if (!resolvedTerminalCode) resolvedTerminalCode = window.localStorage.getItem('TerminalCode') || '';
+            if (!resolvedLocationCode) resolvedLocationCode = window.localStorage.getItem('LocationCode') || '';
+          } catch (_) {}
+        }
+        if (!resolvedTerminalCode) {
+          try {
+            resolvedTerminalCode = (await AsyncStorage.getItem('@terminal_code')) || '';
+            if (!resolvedLocationCode) resolvedLocationCode = (await AsyncStorage.getItem('@terminal_location')) || '';
+          } catch (_) {}
+        }
+      }
+
       const payload = {
         header: {
           ...headerState,
           InvoiceNo: invNo,
           ...paymentState,
           Remarks: remarks,
-          LocationCode: headerState.LocationCode || auditStats.LocationCode || '',
-          TerminalCode: headerState.TerminalCode || auditStats.TerminalCode || '',
+          LocationCode: resolvedLocationCode || auditStats.LocationCode || '',
+          TerminalCode: resolvedTerminalCode || auditStats.TerminalCode || '',
           GSTType: gstType,
           eTRSType: eTRSType,
           SalesType: salesType

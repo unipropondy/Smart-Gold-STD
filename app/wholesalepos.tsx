@@ -3,6 +3,7 @@ import { ThemedText } from '@/components/themed-text';
 import { API_BASE_URL } from '@/constants/api';
 import { getStandardReportCss, renderStandardReportFooter, renderStandardReportHeader } from '@/utils/standardPrintReport';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -27,13 +28,17 @@ export default function WholeSalePOSScreen() {
   // ===== STATE =====
   const [headerState, setHeaderState] = useState({
     InvoiceNo: '',
+    InvoiceDate: new Date().toISOString().split('T')[0],
     SalesManCode: '',
     CustomerCode: '',
     CustomerName: '',
     Address1: '',
     Remarks: '',
     TaxMode: 'Zero Rated', // Inclusive, Exclusive, Zero Rated
+    SalesType: 'Normal Sales', // Normal Sales, Trade In, Installment
     ExportInvoice: false,
+    LocationCode: '',
+    TerminalCode: '',
   });
 
   const [details, setDetails] = useState<any[]>([]);
@@ -112,13 +117,65 @@ export default function WholeSalePOSScreen() {
     setCurrentDetail((prev: any) => ({ ...prev, [field]: value }));
   };
 
+  // Helper to read TerminalCode & LocationCode from LocalStorage / AsyncStorage
+  const getStoredTerminalMapping = async () => {
+    let tCode = '';
+    let lCode = '';
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        const tStr = window.localStorage.getItem('terminalConfig');
+        if (tStr) {
+          const tObj = JSON.parse(tStr);
+          tCode = tObj.TerminalCode || tObj.terminalCode || '';
+          lCode = tObj.LocationCode || tObj.locationCode || '';
+        }
+        if (!tCode) tCode = window.localStorage.getItem('TerminalCode') || '';
+        if (!lCode) lCode = window.localStorage.getItem('LocationCode') || '';
+      } catch (_) {}
+    }
+    if (!tCode) {
+      try {
+        const tStr = await AsyncStorage.getItem('@terminal_config');
+        if (tStr) {
+          const tObj = JSON.parse(tStr);
+          tCode = tObj.TerminalCode || tObj.terminalCode || '';
+          lCode = tObj.LocationCode || tObj.locationCode || '';
+        }
+        if (!tCode) tCode = (await AsyncStorage.getItem('@terminal_code')) || '';
+        if (!lCode) lCode = (await AsyncStorage.getItem('@terminal_location')) || '';
+      } catch (_) {}
+    }
+    const trimmedCode = tCode.trim();
+    return { terminalCode: trimmedCode, locationCode: lCode.trim() };
+  };
+
+  useEffect(() => {
+    getStoredTerminalMapping().then(({ terminalCode, locationCode }) => {
+      if (terminalCode || locationCode) {
+        setAuditStats((prev: any) => ({
+          ...prev,
+          ...(terminalCode ? { TerminalCode: terminalCode } : {}),
+          ...(locationCode ? { LocationCode: locationCode } : {}),
+        }));
+        setHeaderState((prev: any) => ({
+          ...prev,
+          ...(terminalCode ? { TerminalCode: terminalCode } : {}),
+          ...(locationCode ? { LocationCode: locationCode } : {}),
+        }));
+      }
+    });
+  }, []);
+
   // Fetch Audit Stats for Footer Status Bar
   const fetchAuditStats = () => {
     fetch(`${API_URL}/wholesalepos/audit/stats`)
       .then(res => res.json())
-      .then(json => {
+      .then(async json => {
         if (json.success && json.data) {
-          const stats = json.data;
+          const stats = { ...json.data };
+          const { terminalCode, locationCode } = await getStoredTerminalMapping();
+          if (terminalCode) stats.TerminalCode = terminalCode;
+          if (locationCode) stats.LocationCode = locationCode;
           setAuditStats(stats);
           if (stats.NextInvoiceNo && !headerState.InvoiceNo) {
             setHeaderState(prev => ({ ...prev, InvoiceNo: stats.NextInvoiceNo }));
@@ -447,16 +504,20 @@ export default function WholeSalePOSScreen() {
   };
 
   const clearForm = () => {
-    setHeaderState({
+    setHeaderState(prev => ({
       InvoiceNo: '',
-      SalesManCode: headerState.SalesManCode, // preserve authorized salesman
+      InvoiceDate: new Date().toISOString().split('T')[0],
+      SalesManCode: prev.SalesManCode, // preserve authorized salesman
       CustomerCode: '',
       CustomerName: '',
       Address1: '',
       Remarks: '',
       TaxMode: 'Zero Rated',
-      ExportInvoice: false
-    });
+      SalesType: 'Normal Sales',
+      ExportInvoice: false,
+      LocationCode: prev.LocationCode,
+      TerminalCode: prev.TerminalCode,
+    }));
     setDetails([]);
     setSelectedIndex(null);
     setCurrentDetail({
@@ -491,16 +552,20 @@ export default function WholeSalePOSScreen() {
       const data = await res.json();
       if (data.success && data.header) {
         const hdr = data.header;
-        setHeaderState({
+        setHeaderState(prev => ({
           InvoiceNo: hdr.InvoiceNo,
+          InvoiceDate: hdr.InvoiceDate ? String(hdr.InvoiceDate).slice(0, 10) : prev.InvoiceDate,
           SalesManCode: hdr.SalesManCode || '',
           CustomerCode: hdr.CustomerCode || '',
           CustomerName: hdr.CustomerName || hdr.CustomerFullName || '',
           Address1: hdr.Address1 || '',
           Remarks: hdr.Remarks || '',
           TaxMode: hdr.GSTType || 'Zero Rated',
-          ExportInvoice: false
-        });
+          SalesType: hdr.SalesType || 'Normal Sales',
+          ExportInvoice: false,
+          LocationCode: hdr.LocationCode || prev.LocationCode,
+          TerminalCode: hdr.TerminalCode || prev.TerminalCode,
+        }));
 
         if (Array.isArray(data.details)) {
           setDetails(data.details.map((d: any) => ({
@@ -557,15 +622,22 @@ export default function WholeSalePOSScreen() {
     if (headerState.TaxMode === 'Exclusive') mappedGstType = 'E';
     else if (headerState.TaxMode === 'Inclusive') mappedGstType = 'I';
 
+    const { terminalCode, locationCode } = await getStoredTerminalMapping();
+
     const payload = {
       header: {
         InvoiceNo: invoiceToSave,
+        InvoiceDate: headerState.InvoiceDate || new Date().toISOString().split('T')[0],
+        LocationCode: locationCode || headerState.LocationCode || auditStats.LocationCode || 'HQ',
+        TerminalCode: terminalCode || headerState.TerminalCode || auditStats.TerminalCode || '',
         SalesManCode: headerState.SalesManCode.trim(),
         CustomerCode: headerState.CustomerCode.trim(),
         CustomerName: headerState.CustomerName.trim(),
         Address1: headerState.Address1.trim(),
         Remarks: headerState.Remarks.trim(),
         GSTType: mappedGstType,
+        SalesType: headerState.SalesType || 'Normal Sales',
+        ExportInvoice: headerState.ExportInvoice,
         TotalPCS: parseFloat(paymentState.TotalQty) || 0,
         TotalValue: parseFloat(paymentState.TotalSalesAmt) || 0,
         NetDiscount: parseFloat(paymentState.NetDiscount) || 0,
@@ -1443,20 +1515,38 @@ export default function WholeSalePOSScreen() {
                 <ThemedText style={styles.cardHeaderTitle}>Customer & Invoice Information</ThemedText>
               </View>
 
-              {/* Tax Mode Radios */}
-              <View style={styles.pillBox}>
-                {['Zero Rated', 'Inclusive', 'Exclusive'].map(mode => (
-                  <TouchableOpacity
-                    key={mode}
-                    style={styles.radioContainer}
-                    onPress={() => updateHeader('TaxMode', mode)}
-                  >
-                    <View style={[styles.radioCircle, headerState.TaxMode === mode && styles.radioCircleSelected]}>
-                      {headerState.TaxMode === mode && <View style={styles.radioInner} />}
-                    </View>
-                    <ThemedText style={styles.radioLabel}>{mode}</ThemedText>
-                  </TouchableOpacity>
-                ))}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                {/* Sales Type Radios */}
+                <View style={styles.pillBox}>
+                  {['Normal Sales', 'Trade In', 'Installment'].map(sType => (
+                    <TouchableOpacity
+                      key={sType}
+                      style={styles.radioContainer}
+                      onPress={() => updateHeader('SalesType', sType)}
+                    >
+                      <View style={[styles.radioCircle, headerState.SalesType === sType && styles.radioCircleSelected]}>
+                        {headerState.SalesType === sType && <View style={styles.radioInner} />}
+                      </View>
+                      <ThemedText style={styles.radioLabel}>{sType}</ThemedText>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                {/* Tax Mode Radios */}
+                <View style={styles.pillBox}>
+                  {['Zero Rated', 'Inclusive', 'Exclusive'].map(mode => (
+                    <TouchableOpacity
+                      key={mode}
+                      style={styles.radioContainer}
+                      onPress={() => updateHeader('TaxMode', mode)}
+                    >
+                      <View style={[styles.radioCircle, headerState.TaxMode === mode && styles.radioCircleSelected]}>
+                        {headerState.TaxMode === mode && <View style={styles.radioInner} />}
+                      </View>
+                      <ThemedText style={styles.radioLabel}>{mode}</ThemedText>
+                    </TouchableOpacity>
+                  ))}
+                </View>
               </View>
             </View>
 

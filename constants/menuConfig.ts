@@ -13,6 +13,7 @@ export type MenuStructure = Record<string, MenuItem[]>;
 
 export const MENU_STRUCTURE: MenuStructure = {
   home: [
+    { id: 'dashboard', title: 'Dashboard', icon: 'grid-outline', color: '#B48218', route: '/dashboard' },
     { id: 'master', title: 'Master', icon: 'person-outline', color: '#2563EB', hasSubmenu: true },
     { id: 'purchase', title: 'Purchase', icon: 'cart-outline', color: '#3B82F6', hasSubmenu: true },
     { id: 'sales', title: 'Sales', icon: 'cash-outline', color: '#F59E0B', hasSubmenu: true },

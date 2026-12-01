@@ -78,12 +78,23 @@ const PremiumInput = ({ icon, placeholder, secureTextEntry, value, onChangeText,
   );
 };
 
+// In-memory cache for fast instant login after first lookup
+let cachedClientPcName: string | null = null;
+
 // Function to retrieve actual client Windows PC name from local DeviceInfo service (port 5005)
 const getClientWindowsPcName = async (): Promise<string | null> => {
+  // Return cached PC name immediately if already retrieved
+  if (cachedClientPcName) {
+    return cachedClientPcName;
+  }
+
   // If running in Electron, use the exposed desktop bridge
   if (typeof window !== 'undefined' && (window as any).desktopAPI?.getComputerName) {
     const directName = (window as any).desktopAPI.getComputerName();
-    if (directName) return String(directName).trim();
+    if (directName) {
+      cachedClientPcName = String(directName).trim();
+      return cachedClientPcName;
+    }
   }
 
   // On native mobile (e.g. Android APK), bypass local Windows DeviceInfo check
@@ -91,26 +102,38 @@ const getClientWindowsPcName = async (): Promise<string | null> => {
     return 'ANDROID_DEVICE';
   }
 
-  const candidateUrls = [
-    'http://127.0.0.1:5005/system-info',
-    'http://localhost:5005/system-info'
-  ];
-
-  for (const url of candidateUrls) {
+  // Fast fetch with 1.2-second timeout per candidate
+  const fetchWithTimeout = async (url: string, timeoutMs = 1200): Promise<string | null> => {
     try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+
       const res = await fetch(url, {
         method: 'GET',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
       });
+      clearTimeout(timer);
+
       if (res.ok) {
         const json = await res.json();
         if (json && json.success && json.computerName) {
           return String(json.computerName).trim();
         }
       }
-    } catch (_) {
-      // Continue to next candidate URL
-    }
+    } catch (_) {}
+    return null;
+  };
+
+  // Try 127.0.0.1 first; if not reachable within 1.2s, try localhost
+  let detected = await fetchWithTimeout('http://127.0.0.1:5005/system-info', 1200);
+  if (!detected) {
+    detected = await fetchWithTimeout('http://localhost:5005/system-info', 1200);
+  }
+
+  if (detected) {
+    cachedClientPcName = detected;
+    return detected;
   }
 
   // If local DeviceInfo service is not reachable, return null (do NOT fall back to Railway hostname)
@@ -123,6 +146,11 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  // Pre-fetch PC name in background immediately when login page loads so clicking SIGN IN is instantaneous
+  React.useEffect(() => {
+    getClientWindowsPcName().catch(() => {});
+  }, []);
 
   const handleLogin = async () => {
     Keyboard.dismiss();
@@ -168,12 +196,20 @@ export default function LoginScreen() {
         const uName = data.user?.userName || username;
         const uGroup = data.user?.userGroupCode || '';
         const companyData = data.company || {};
+        const terminalData = data.terminal || {};
 
         try {
           await AsyncStorage.setItem('@logged_user', JSON.stringify(data.user || { userCode: uCode, userName: uName, userGroupCode: uGroup }));
           await AsyncStorage.setItem('@user_id', uCode);
           await AsyncStorage.setItem('@user_name', uName);
           await AsyncStorage.setItem('@user_group', uGroup);
+          if (terminalData && Object.keys(terminalData).length > 0) {
+            await AsyncStorage.setItem('@terminal_config', JSON.stringify(terminalData));
+            await AsyncStorage.setItem('@terminal_code', String(terminalData.TerminalCode || terminalData.terminalCode || ''));
+            await AsyncStorage.setItem('@terminal_name', String(terminalData.TerminalName || terminalData.terminalName || ''));
+            await AsyncStorage.setItem('@computer_name', String(terminalData.ComputerName || terminalData.computerName || ''));
+            await AsyncStorage.setItem('@terminal_location', String(terminalData.LocationCode || terminalData.locationCode || ''));
+          }
           if (companyData && Object.keys(companyData).length > 0) {
             await AsyncStorage.setItem('@company_config', JSON.stringify(companyData));
             if (companyData.companyId) await AsyncStorage.setItem('@company_id', String(companyData.companyId));
@@ -191,6 +227,13 @@ export default function LoginScreen() {
             window.localStorage.setItem('userName', uName);
             window.localStorage.setItem('userGroup', uGroup);
             window.localStorage.setItem('user', JSON.stringify(data.user || { userCode: uCode, userName: uName, userGroupCode: uGroup }));
+            if (terminalData && Object.keys(terminalData).length > 0) {
+              window.localStorage.setItem('terminalConfig', JSON.stringify(terminalData));
+              window.localStorage.setItem('TerminalCode', String(terminalData.TerminalCode || terminalData.terminalCode || ''));
+              window.localStorage.setItem('TerminalName', String(terminalData.TerminalName || terminalData.terminalName || ''));
+              window.localStorage.setItem('ComputerName', String(terminalData.ComputerName || terminalData.computerName || ''));
+              window.localStorage.setItem('LocationCode', String(terminalData.LocationCode || terminalData.locationCode || ''));
+            }
             if (companyData && Object.keys(companyData).length > 0) {
               window.localStorage.setItem('companyConfig', JSON.stringify(companyData));
               if (companyData.gstPercentage !== undefined) window.localStorage.setItem('gstPercentage', String(companyData.gstPercentage));
@@ -202,6 +245,10 @@ export default function LoginScreen() {
             window.sessionStorage.setItem('userName', uName);
             window.sessionStorage.setItem('userGroup', uGroup);
             window.sessionStorage.setItem('user', JSON.stringify(data.user || { userCode: uCode, userName: uName, userGroupCode: uGroup }));
+            if (terminalData && Object.keys(terminalData).length > 0) {
+              window.sessionStorage.setItem('terminalConfig', JSON.stringify(terminalData));
+              window.sessionStorage.setItem('TerminalCode', String(terminalData.TerminalCode || terminalData.terminalCode || ''));
+            }
             if (companyData && Object.keys(companyData).length > 0) {
               window.sessionStorage.setItem('companyConfig', JSON.stringify(companyData));
             }
@@ -216,7 +263,7 @@ export default function LoginScreen() {
         // Immediately update permissions context with newly authenticated user data before navigating
         await setUserSession(data.user || { userCode: uCode, userName: uName, userGroupCode: uGroup });
 
-        router.replace({ pathname: '/(tabs)/home', params: { username: uCode, userId: uCode } });
+        router.replace({ pathname: '/dashboard', params: { username: uCode, userId: uCode } });
       } else {
         setErrorMsg(data.message || 'Invalid Username/Password');
       }

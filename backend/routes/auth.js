@@ -84,14 +84,19 @@ router.post("/login", async (req, res) => {
     const termCheck = await pool.request()
       .input("pc", sql.VarChar(100), clientPc)
       .query(`
-        SELECT COUNT(1) AS TerminalCount 
-        FROM tblTerminal 
+        SELECT TOP 1 *
+        FROM tblTerminal WITH (NOLOCK)
         WHERE UPPER(LTRIM(RTRIM(ComputerName))) = UPPER(LTRIM(RTRIM(@pc)))
       `);
 
-    const count = termCheck.recordset?.[0]?.TerminalCount || 0;
-    if (count === 0) {
+    if (!termCheck.recordset || termCheck.recordset.length === 0) {
       return res.status(403).json({ success: false, wrongTerminal: true, message: "Wrong Terminal." });
+    }
+
+    const rawTerminal = termCheck.recordset[0];
+    const matchedTerminal = {};
+    for (const [k, v] of Object.entries(rawTerminal)) {
+      matchedTerminal[k] = typeof v === 'string' ? v.trim() : v;
     }
 
     // Run background customer expiry maintenance (same as frmSignon.vb)
@@ -257,23 +262,14 @@ router.post("/login", async (req, res) => {
       console.warn("[Login Init] Failed to resolve location type:", errLoc.message);
     }
 
-    // Step 5: Resolve Terminal by Workstation/Computer Name (clsTerminal.GetTerminalByComputer in frmSignon.vb)
-    let terminalInfo = { terminalCode: 'T1', terminalName: 'Terminal 1' };
-    if (workstation) {
-      try {
-        const termResult = await pool.request()
-          .input("computerName", sql.VarChar(100), workstation)
-          .query("SELECT TOP 1 RTRIM(TerminalCode) AS TerminalCode, RTRIM(TerminalName) AS TerminalName FROM tblTerminal WHERE ComputerName = @computerName");
-        if (termResult.recordset.length > 0) {
-          terminalInfo = {
-            terminalCode: termResult.recordset[0].TerminalCode,
-            terminalName: termResult.recordset[0].TerminalName
-          };
-        }
-      } catch (errTerm) {
-        console.warn("[Login Init] Failed to resolve terminal by computer name:", errTerm.message);
-      }
-    }
+    // Step 5: Use the validated tblTerminal record
+    const terminalInfo = {
+      ...matchedTerminal,
+      terminalCode: matchedTerminal.TerminalCode || '',
+      terminalName: matchedTerminal.TerminalName || '',
+      computerName: matchedTerminal.ComputerName || '',
+      locationCode: matchedTerminal.LocationCode || '',
+    };
 
     // Step 6: Fetch Permissions for User Group (tblUserpermission)
     let permissions = [];

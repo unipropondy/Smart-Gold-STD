@@ -584,7 +584,7 @@ router.post("/", async (req, res) => {
       .input("Address2", sql.VarChar(50), address2)
       .input("Address3", sql.VarChar(50), address3)
       .input("SalesManCode", sql.VarChar(20), salesManCode)
-      .input("SalesType", sql.VarChar(20), "Wholesale")
+      .input("SalesType", sql.VarChar(20), (header.SalesType || "Wholesale").substring(0, 20))
       .input("TotalWeight", sql.Decimal(18, 4), totalWeight)
       .input("TotalStoneWeight", sql.Decimal(18, 4), totalStoneWeight)
       .input("TotalGoldLoss", sql.Decimal(18, 4), totalGoldLoss)

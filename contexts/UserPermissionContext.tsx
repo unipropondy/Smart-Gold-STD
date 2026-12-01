@@ -62,6 +62,15 @@ export const UserPermissionProvider: React.FC<{ children: React.ReactNode }> = (
     setIsAdmin(false);
     setPermittedNodes(new Set<string>());
     setLoading(false);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.clear();
+        window.sessionStorage.clear();
+      } catch (_) {}
+    }
+    try {
+      await AsyncStorage.clear();
+    } catch (_) {}
   };
 
   // Directly set user and immediately fetch its permissions without relying on race conditions
