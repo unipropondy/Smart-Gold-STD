@@ -121,7 +121,7 @@ const getClientWindowsPcName = async (): Promise<string | null> => {
           return String(json.computerName).trim();
         }
       }
-    } catch (_) {}
+    } catch (_) { }
     return null;
   };
 
@@ -144,12 +144,37 @@ export default function LoginScreen() {
   const { setUserSession } = useUserPermissions();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Pre-fetch PC name in background immediately when login page loads so clicking SIGN IN is instantaneous
+  // Pre-fetch PC name and load remembered credentials on mount
   React.useEffect(() => {
-    getClientWindowsPcName().catch(() => {});
+    getClientWindowsPcName().catch(() => { });
+    const loadRemembered = async () => {
+      try {
+        let rem = '';
+        let u = '';
+        let p = '';
+        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+          rem = window.localStorage.getItem('remember_me') || '';
+          u = window.localStorage.getItem('remembered_username') || '';
+          p = window.localStorage.getItem('remembered_password') || '';
+        } else {
+          rem = (await AsyncStorage.getItem('@remember_me')) || '';
+          u = (await AsyncStorage.getItem('@remembered_username')) || '';
+          p = (await AsyncStorage.getItem('@remembered_password')) || '';
+        }
+        if (rem === 'true') {
+          setRememberMe(true);
+          if (u) setUsername(u);
+          if (p) setPassword(p);
+        } else if (rem === 'false') {
+          setRememberMe(false);
+        }
+      } catch (_) { }
+    };
+    loadRemembered();
   }, []);
 
   const handleLogin = async () => {
@@ -260,6 +285,29 @@ export default function LoginScreen() {
           Alert.alert('Notice', 'Please set your password in settings.');
         }
 
+        // Handle Remember Me persistence
+        try {
+          if (rememberMe) {
+            await AsyncStorage.setItem('@remember_me', 'true');
+            await AsyncStorage.setItem('@remembered_username', username);
+            await AsyncStorage.setItem('@remembered_password', password);
+            if (Platform.OS === 'web' && typeof window !== 'undefined') {
+              window.localStorage.setItem('remember_me', 'true');
+              window.localStorage.setItem('remembered_username', username);
+              window.localStorage.setItem('remembered_password', password);
+            }
+          } else {
+            await AsyncStorage.setItem('@remember_me', 'false');
+            await AsyncStorage.removeItem('@remembered_username');
+            await AsyncStorage.removeItem('@remembered_password');
+            if (Platform.OS === 'web' && typeof window !== 'undefined') {
+              window.localStorage.setItem('remember_me', 'false');
+              window.localStorage.removeItem('remembered_username');
+              window.localStorage.removeItem('remembered_password');
+            }
+          }
+        } catch (_) {}
+
         // Immediately update permissions context with newly authenticated user data before navigating
         await setUserSession(data.user || { userCode: uCode, userName: uName, userGroupCode: uGroup });
 
@@ -326,11 +374,17 @@ export default function LoginScreen() {
           />
 
           <View style={styles.formOptions}>
-            <View style={styles.rememberMe}>
-              <View style={styles.checkbox}><Ionicons name="checkmark" size={12} color="#111" /></View>
+            <TouchableOpacity
+              style={styles.rememberMe}
+              onPress={() => setRememberMe(!rememberMe)}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.checkbox, !rememberMe && { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: '#D4AF37' }]}>
+                {rememberMe && <Ionicons name="checkmark" size={12} color="#111" />}
+              </View>
               <Text style={styles.rememberText}>Remember me</Text>
-            </View>
-            <TouchableOpacity><Text style={styles.forgotText}>Forgot Password?</Text></TouchableOpacity>
+            </TouchableOpacity>
+            {/* <TouchableOpacity><Text style={styles.forgotText}>Forgot Password?</Text></TouchableOpacity> */}
           </View>
 
           {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}

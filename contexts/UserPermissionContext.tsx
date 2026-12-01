@@ -62,15 +62,32 @@ export const UserPermissionProvider: React.FC<{ children: React.ReactNode }> = (
     setIsAdmin(false);
     setPermittedNodes(new Set<string>());
     setLoading(false);
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && window.localStorage) {
       try {
+        const rem = window.localStorage.getItem('remember_me');
+        const remUser = window.localStorage.getItem('remembered_username');
+        const remPass = window.localStorage.getItem('remembered_password');
         window.localStorage.clear();
         window.sessionStorage.clear();
+        if (rem === 'true') {
+          window.localStorage.setItem('remember_me', 'true');
+          if (remUser) window.localStorage.setItem('remembered_username', remUser);
+          if (remPass) window.localStorage.setItem('remembered_password', remPass);
+        }
+      } catch (_) {}
+    } else {
+      try {
+        const rem = await AsyncStorage.getItem('@remember_me');
+        const remUser = await AsyncStorage.getItem('@remembered_username');
+        const remPass = await AsyncStorage.getItem('@remembered_password');
+        await AsyncStorage.clear();
+        if (rem === 'true') {
+          await AsyncStorage.setItem('@remember_me', 'true');
+          if (remUser) await AsyncStorage.setItem('@remembered_username', remUser);
+          if (remPass) await AsyncStorage.setItem('@remembered_password', remPass);
+        }
       } catch (_) {}
     }
-    try {
-      await AsyncStorage.clear();
-    } catch (_) {}
   };
 
   // Directly set user and immediately fetch its permissions without relying on race conditions
