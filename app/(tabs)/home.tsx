@@ -745,7 +745,7 @@ const styles = StyleSheet.create({
   sidebarMenuItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 6,
     paddingLeft: 24,
     paddingRight: 12,
     borderTopRightRadius: 8,
@@ -763,7 +763,7 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   sidebarThemeSelector: {
-    paddingVertical: 16,
+    paddingVertical: 8,
     borderTopWidth: 1,
     borderTopColor: '#E5E7EB',
   },

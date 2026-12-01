@@ -615,11 +615,11 @@ export default function SettlementScreen() {
               <View style={styles.statusRow}>
                 <View style={styles.statusCol}>
                   <Text style={styles.statusLabel}>Cashier</Text>
-                  <Text style={styles.statusValue}>{userName} ({cashierId})</Text>
+                  <Text style={styles.statusValue}>{String(userName || '').trim()} ({String(cashierId || '').trim()})</Text>
                 </View>
                 <View style={styles.statusCol}>
                   <Text style={styles.statusLabel}>Terminal</Text>
-                  <Text style={styles.statusValue}>{terminalName} ({terminalCode})</Text>
+                  <Text style={styles.statusValue}>{String(terminalName || '').trim()} ({String(terminalCode || '').trim()})</Text>
                 </View>
                 <View style={styles.statusCol}>
                   <Text style={styles.statusLabel}>Date</Text>
