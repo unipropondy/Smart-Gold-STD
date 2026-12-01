@@ -487,46 +487,55 @@ export default function PurchaseReportsScreen() {
         <View style={styles.cardWrapper}>
           <View style={styles.goldCard}>
             {/* ROW 1: Purchase Report | From Date | To Date */}
-            <View style={[styles.filterGridRow, { zIndex: 100 }]}>
+            <View style={[styles.filterGridRow, { zIndex: 100, alignItems: 'center' }]}>
               {/* Col 1: Purchase Report */}
-              <View style={styles.gridCol}>
-                <ReportDropdown
-                  label="Purchase Report"
-                  options={REPORT_OPTIONS}
-                  selectedId={selectedReport}
-                  onSelect={(id) => {
-                    setSelectedReport(id);
-                    setIsReportDropdownOpen(false);
-                  }}
-                  isOpen={isReportDropdownOpen}
-                  onToggle={() => {
-                    closeAllDropdowns();
-                    setIsReportDropdownOpen(!isReportDropdownOpen);
-                  }}
-                  maxHeight={280}
-                />
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Purchase Report</Text>
+                <View style={{ flex: 1 }}>
+                  <ReportDropdown
+                    label=""
+                    options={REPORT_OPTIONS}
+                    selectedId={selectedReport}
+                    onSelect={(id) => {
+                      setSelectedReport(id);
+                      setIsReportDropdownOpen(false);
+                    }}
+                    isOpen={isReportDropdownOpen}
+                    onToggle={() => {
+                      closeAllDropdowns();
+                      setIsReportDropdownOpen(!isReportDropdownOpen);
+                    }}
+                    maxHeight={280}
+                  />
+                </View>
               </View>
 
               {/* Col 2: From Date */}
-              <View style={styles.gridCol}>
-                <ReportDatePicker
-                  label="From Date"
-                  value={fromDate}
-                  onChange={setFromDate}
-                  isIsoOutput={true}
-                  onOpenNative={() => setShowDatePicker({ show: true, mode: 'from' })}
-                />
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>From Date</Text>
+                <View style={{ flex: 1 }}>
+                  <ReportDatePicker
+                    label=""
+                    value={fromDate}
+                    onChange={setFromDate}
+                    isIsoOutput={true}
+                    onOpenNative={() => setShowDatePicker({ show: true, mode: 'from' })}
+                  />
+                </View>
               </View>
 
               {/* Col 3: To Date */}
-              <View style={styles.gridCol}>
-                <ReportDatePicker
-                  label="To Date"
-                  value={toDate}
-                  onChange={setToDate}
-                  isIsoOutput={true}
-                  onOpenNative={() => setShowDatePicker({ show: true, mode: 'to' })}
-                />
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>To Date</Text>
+                <View style={{ flex: 1 }}>
+                  <ReportDatePicker
+                    label=""
+                    value={toDate}
+                    onChange={setToDate}
+                    isIsoOutput={true}
+                    onOpenNative={() => setShowDatePicker({ show: true, mode: 'to' })}
+                  />
+                </View>
               </View>
             </View>
 
@@ -587,30 +596,33 @@ export default function PurchaseReportsScreen() {
             </View>
 
             {/* ROW 3 (Filters Grid Row 1): Supplier Code | Invoice No | Job Sheet No */}
-            <View style={[styles.filterGridRow, { zIndex: 90 }]}>
+            <View style={[styles.filterGridRow, { zIndex: 90, alignItems: 'center' }]}>
               {/* Col 1: Supplier Code */}
-              <View style={styles.gridCol}>
-                <ReportDropdown
-                  label="Supplier Code"
-                  options={suppliers}
-                  selectedId={supplierCode}
-                  onSelect={(id) => {
-                    setSupplierCode(id);
-                    setIsSupOpen(false);
-                  }}
-                  isOpen={isSupOpen}
-                  onToggle={() => {
-                    closeAllDropdowns();
-                    setIsSupOpen(!isSupOpen);
-                  }}
-                  maxHeight={200}
-                />
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Supplier Code</Text>
+                <View style={{ flex: 1 }}>
+                  <ReportDropdown
+                    label=""
+                    options={suppliers}
+                    selectedId={supplierCode}
+                    onSelect={(id) => {
+                      setSupplierCode(id);
+                      setIsSupOpen(false);
+                    }}
+                    isOpen={isSupOpen}
+                    onToggle={() => {
+                      closeAllDropdowns();
+                      setIsSupOpen(!isSupOpen);
+                    }}
+                    maxHeight={200}
+                  />
+                </View>
               </View>
 
               {/* Col 2: Invoice No */}
-              <View style={styles.gridCol}>
-                <Text style={styles.fieldLabel}>Invoice No</Text>
-                <View style={styles.textInputWrapper}>
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Invoice No</Text>
+                <View style={[styles.textInputWrapper, { flex: 1 }]}>
                   <TextInput
                     style={styles.simpleTextInput}
                     value={invoiceNo}
@@ -621,9 +633,9 @@ export default function PurchaseReportsScreen() {
               </View>
 
               {/* Col 3: Job Sheet No */}
-              <View style={styles.gridCol}>
-                <Text style={styles.fieldLabel}>Job Sheet No</Text>
-                <View style={styles.textInputWrapper}>
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Job Sheet No</Text>
+                <View style={[styles.textInputWrapper, { flex: 1 }]}>
                   <TextInput
                     style={styles.simpleTextInput}
                     value={jobSheetNo}
@@ -635,11 +647,11 @@ export default function PurchaseReportsScreen() {
             </View>
 
             {/* ROW 4 (Filters Grid Row 2): Class [...] | Category [...] | Catalogue [...] */}
-            <View style={[styles.filterGridRow, { zIndex: 80 }]}>
+            <View style={[styles.filterGridRow, { zIndex: 80, alignItems: 'center' }]}>
               {/* Col 1: Class */}
-              <View style={styles.gridCol}>
-                <Text style={styles.fieldLabel}>Class</Text>
-                <View style={styles.lookupInputWrapper}>
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Class</Text>
+                <View style={[styles.lookupInputWrapper, { flex: 1 }]}>
                   <TextInput
                     style={styles.lookupTextInput}
                     value={classCode}
@@ -657,9 +669,9 @@ export default function PurchaseReportsScreen() {
               </View>
 
               {/* Col 2: Category */}
-              <View style={styles.gridCol}>
-                <Text style={styles.fieldLabel}>Category</Text>
-                <View style={styles.lookupInputWrapper}>
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Category</Text>
+                <View style={[styles.lookupInputWrapper, { flex: 1 }]}>
                   <TextInput
                     style={styles.lookupTextInput}
                     value={categoryCode}
@@ -677,9 +689,9 @@ export default function PurchaseReportsScreen() {
               </View>
 
               {/* Col 3: Catalogue */}
-              <View style={styles.gridCol}>
-                <Text style={styles.fieldLabel}>Catalogue</Text>
-                <View style={styles.lookupInputWrapper}>
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Catalogue</Text>
+                <View style={[styles.lookupInputWrapper, { flex: 1 }]}>
                   <TextInput
                     style={styles.lookupTextInput}
                     value={catalogueCode}
@@ -695,14 +707,10 @@ export default function PurchaseReportsScreen() {
                   </TouchableOpacity>
                 </View>
               </View>
-            </View>
-
-            {/* ROW 5 (Filters Grid Row 3): Size [...] | Empty | Empty */}
-            <View style={[styles.filterGridRow, { zIndex: 70 }]}>
-              {/* Col 1: Size */}
-              <View style={styles.gridCol}>
-                <Text style={styles.fieldLabel}>Size</Text>
-                <View style={styles.lookupInputWrapper}>
+              {/* Col 4: Size */}
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Size</Text>
+                <View style={[styles.lookupInputWrapper, { flex: 1 }]}>
                   <TextInput
                     style={styles.lookupTextInput}
                     value={sizeCode}
@@ -718,12 +726,6 @@ export default function PurchaseReportsScreen() {
                   </TouchableOpacity>
                 </View>
               </View>
-
-              {/* Col 2: Empty placeholder */}
-              <View style={styles.gridCol} />
-
-              {/* Col 3: Empty placeholder */}
-              <View style={styles.gridCol} />
             </View>
 
             {/* SIXTH ROW: Type Of Fix (Label on left, Radio buttons beside it) */}
@@ -889,6 +891,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: APP_BG,
+    ...(Platform.OS === 'web' ? ({ zoom: '0.80' } as any) : {}),
   },
   header: {
     height: 48,

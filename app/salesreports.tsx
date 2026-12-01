@@ -476,46 +476,55 @@ export default function SalesReportsScreen() {
         <View style={styles.cardWrapper}>
           <View style={styles.goldCard}>
             {/* ROW 1: Sales Report | From Date | To Date */}
-            <View style={[styles.filterGridRow, { zIndex: 100 }]}>
+            <View style={[styles.filterGridRow, { zIndex: 100, alignItems: 'center' }]}>
               {/* Col 1: Sales Report */}
-              <View style={styles.gridCol}>
-                <ReportDropdown
-                  label="Sales Report"
-                  options={REPORT_OPTIONS}
-                  selectedId={selectedReport}
-                  onSelect={(id) => {
-                    setSelectedReport(id);
-                    setIsReportDropdownOpen(false);
-                  }}
-                  isOpen={isReportDropdownOpen}
-                  onToggle={() => {
-                    closeAllDropdowns();
-                    setIsReportDropdownOpen(!isReportDropdownOpen);
-                  }}
-                  maxHeight={280}
-                />
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Sales Report</Text>
+                <View style={{ flex: 1 }}>
+                  <ReportDropdown
+                    label=""
+                    options={REPORT_OPTIONS}
+                    selectedId={selectedReport}
+                    onSelect={(id) => {
+                      setSelectedReport(id);
+                      setIsReportDropdownOpen(false);
+                    }}
+                    isOpen={isReportDropdownOpen}
+                    onToggle={() => {
+                      closeAllDropdowns();
+                      setIsReportDropdownOpen(!isReportDropdownOpen);
+                    }}
+                    maxHeight={280}
+                  />
+                </View>
               </View>
 
               {/* Col 2: From Date */}
-              <View style={styles.gridCol}>
-                <ReportDatePicker
-                  label="From Date"
-                  value={fromDate}
-                  onChange={setFromDate}
-                  isIsoOutput={true}
-                  onOpenNative={() => setShowDatePicker({ show: true, mode: 'from' })}
-                />
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>From Date</Text>
+                <View style={{ flex: 1 }}>
+                  <ReportDatePicker
+                    label=""
+                    value={fromDate}
+                    onChange={setFromDate}
+                    isIsoOutput={true}
+                    onOpenNative={() => setShowDatePicker({ show: true, mode: 'from' })}
+                  />
+                </View>
               </View>
 
               {/* Col 3: To Date */}
-              <View style={styles.gridCol}>
-                <ReportDatePicker
-                  label="To Date"
-                  value={toDate}
-                  onChange={setToDate}
-                  isIsoOutput={true}
-                  onOpenNative={() => setShowDatePicker({ show: true, mode: 'to' })}
-                />
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>To Date</Text>
+                <View style={{ flex: 1 }}>
+                  <ReportDatePicker
+                    label=""
+                    value={toDate}
+                    onChange={setToDate}
+                    isIsoOutput={true}
+                    onOpenNative={() => setShowDatePicker({ show: true, mode: 'to' })}
+                  />
+                </View>
               </View>
             </View>
 
@@ -641,109 +650,124 @@ export default function SalesReportsScreen() {
             </View>
 
             {/* ROW 4 (Filters Grid Row 1): Location Code | Supplier Code | Salesman */}
-            <View style={[styles.filterGridRow, { zIndex: 90 }]}>
+            <View style={[styles.filterGridRow, { zIndex: 90, alignItems: 'center' }]}>
               {/* Col 1: Location Code */}
-              <View style={styles.gridCol}>
-                <ReportDropdown
-                  label="Location Code"
-                  options={locations}
-                  selectedId={locationCode}
-                  onSelect={(id) => {
-                    setLocationCode(id);
-                    setIsLocOpen(false);
-                  }}
-                  isOpen={isLocOpen}
-                  onToggle={() => {
-                    closeAllDropdowns();
-                    setIsLocOpen(!isLocOpen);
-                  }}
-                  maxHeight={200}
-                />
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Location Code</Text>
+                <View style={{ flex: 1 }}>
+                  <ReportDropdown
+                    label=""
+                    options={locations}
+                    selectedId={locationCode}
+                    onSelect={(id) => {
+                      setLocationCode(id);
+                      setIsLocOpen(false);
+                    }}
+                    isOpen={isLocOpen}
+                    onToggle={() => {
+                      closeAllDropdowns();
+                      setIsLocOpen(!isLocOpen);
+                    }}
+                    maxHeight={200}
+                  />
+                </View>
               </View>
 
               {/* Col 2: Supplier Code */}
-              <View style={styles.gridCol}>
-                <ReportDropdown
-                  label="Supplier Code"
-                  options={suppliers}
-                  selectedId={supplierCode}
-                  onSelect={(id) => {
-                    setSupplierCode(id);
-                    setIsSupOpen(false);
-                  }}
-                  isOpen={isSupOpen}
-                  onToggle={() => {
-                    closeAllDropdowns();
-                    setIsSupOpen(!isSupOpen);
-                  }}
-                  maxHeight={200}
-                />
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Supplier Code</Text>
+                <View style={{ flex: 1 }}>
+                  <ReportDropdown
+                    label=""
+                    options={suppliers}
+                    selectedId={supplierCode}
+                    onSelect={(id) => {
+                      setSupplierCode(id);
+                      setIsSupOpen(false);
+                    }}
+                    isOpen={isSupOpen}
+                    onToggle={() => {
+                      closeAllDropdowns();
+                      setIsSupOpen(!isSupOpen);
+                    }}
+                    maxHeight={200}
+                  />
+                </View>
               </View>
 
               {/* Col 3: Salesman */}
-              <View style={styles.gridCol}>
-                <ReportDropdown
-                  label="Salesman"
-                  options={salesmen}
-                  selectedId={salesmanCode}
-                  onSelect={(id) => {
-                    setSalesmanCode(id);
-                    setIsSmOpen(false);
-                  }}
-                  isOpen={isSmOpen}
-                  onToggle={() => {
-                    closeAllDropdowns();
-                    setIsSmOpen(!isSmOpen);
-                  }}
-                  maxHeight={200}
-                />
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Salesman</Text>
+                <View style={{ flex: 1 }}>
+                  <ReportDropdown
+                    label=""
+                    options={salesmen}
+                    selectedId={salesmanCode}
+                    onSelect={(id) => {
+                      setSalesmanCode(id);
+                      setIsSmOpen(false);
+                    }}
+                    isOpen={isSmOpen}
+                    onToggle={() => {
+                      closeAllDropdowns();
+                      setIsSmOpen(!isSmOpen);
+                    }}
+                    maxHeight={200}
+                  />
+                </View>
               </View>
             </View>
 
             {/* ROW 5 (Filters Grid Row 2): Class | Category | Catalogue [...] */}
-            <View style={[styles.filterGridRow, { zIndex: 80 }]}>
+            <View style={[styles.filterGridRow, { zIndex: 80, alignItems: 'center' }]}>
               {/* Col 1: Class */}
-              <View style={styles.gridCol}>
-                <ReportDropdown
-                  label="Class"
-                  options={classes}
-                  selectedId={classCode}
-                  onSelect={(id) => {
-                    setClassCode(id);
-                    setIsClassOpen(false);
-                  }}
-                  isOpen={isClassOpen}
-                  onToggle={() => {
-                    closeAllDropdowns();
-                    setIsClassOpen(!isClassOpen);
-                  }}
-                  maxHeight={200}
-                />
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Class</Text>
+                <View style={{ flex: 1 }}>
+                  <ReportDropdown
+                    label=""
+                    options={classes}
+                    selectedId={classCode}
+                    onSelect={(id) => {
+                      setClassCode(id);
+                      setIsClassOpen(false);
+                    }}
+                    isOpen={isClassOpen}
+                    onToggle={() => {
+                      closeAllDropdowns();
+                      setIsClassOpen(!isClassOpen);
+                    }}
+                    maxHeight={200}
+                  />
+                </View>
               </View>
 
               {/* Col 2: Category */}
-              <View style={styles.gridCol}>
-                <ReportDropdown
-                  label="Category"
-                  options={categories}
-                  selectedId={categoryCode}
-                  onSelect={(id) => {
-                    setCategoryCode(id);
-                    setIsCatOpen(false);
-                  }}
-                  isOpen={isCatOpen}
-                  onToggle={() => {
-                    closeAllDropdowns();
-                    setIsCatOpen(!isCatOpen);
-                  }}
-                  maxHeight={200}
-                />
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Category</Text>
+                <View style={{ flex: 1 }}>
+                  <ReportDropdown
+                    label=""
+                    options={categories}
+                    selectedId={categoryCode}
+                    onSelect={(id) => {
+                      setCategoryCode(id);
+                      setIsCatOpen(false);
+                    }}
+                    isOpen={isCatOpen}
+                    onToggle={() => {
+                      closeAllDropdowns();
+                      setIsCatOpen(!isCatOpen);
+                    }}
+                    maxHeight={200}
+                  />
+                </View>
               </View>
 
               {/* Col 3: Catalogue */}
-              <View style={styles.gridCol}>
-                <Text style={styles.fieldLabel}>Catalogue</Text>
-                <View style={styles.lookupInputWrapper}>
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Catalogue</Text>
+                <View style={[styles.lookupInputWrapper, { flex: 1 }]}>
                   <TextInput
                     style={styles.lookupTextInput}
                     value={catalogueCode}
@@ -762,11 +786,11 @@ export default function SalesReportsScreen() {
             </View>
 
             {/* ROW 6 (Filters Grid Row 3): Size [...] | Job Sheet No | Empty Col */}
-            <View style={[styles.filterGridRow, { zIndex: 70 }]}>
+            <View style={[styles.filterGridRow, { zIndex: 70, alignItems: 'center' }]}>
               {/* Col 1: Size */}
-              <View style={styles.gridCol}>
-                <Text style={styles.fieldLabel}>Size</Text>
-                <View style={styles.lookupInputWrapper}>
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Size</Text>
+                <View style={[styles.lookupInputWrapper, { flex: 1 }]}>
                   <TextInput
                     style={styles.lookupTextInput}
                     value={sizeCode}
@@ -784,9 +808,9 @@ export default function SalesReportsScreen() {
               </View>
 
               {/* Col 2: Job Sheet No */}
-              <View style={styles.gridCol}>
-                <Text style={styles.fieldLabel}>Job Sheet No</Text>
-                <View style={styles.textInputWrapper}>
+              <View style={[styles.gridCol, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Job Sheet No</Text>
+                <View style={[styles.textInputWrapper, { flex: 1 }]}>
                   <TextInput
                     style={styles.simpleTextInput}
                     value={jobSheetNo}
@@ -936,6 +960,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: APP_BG,
+    ...(Platform.OS === 'web' ? ({ zoom: '0.80' } as any) : {}),
   },
   header: {
     height: 48,
