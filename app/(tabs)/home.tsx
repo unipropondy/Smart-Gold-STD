@@ -41,7 +41,7 @@ export default function HomeScreen() {
   const { background: backgroundColor, card: cardColor, text: textColor, border: borderColor, subtitle: subtitleColor, primaryGold: GOLD_COLOR, primaryGold, card, text, border, subtitle, background } = themeColors;
   const { isNodeVisible, isCategoryVisible, userGroupCode, loading: permLoading, clearPermissions, refreshPermissions } = useUserPermissions();
 
-  const { username } = useLocalSearchParams();
+  const { username, menu } = useLocalSearchParams();
   const [sessionUserName, setSessionUserName] = React.useState<string>('');
   const [sessionUserGroup, setSessionUserGroup] = React.useState<string>('');
 
@@ -60,7 +60,13 @@ export default function HomeScreen() {
   const displayUsername = sessionUserName || (typeof username === 'string' && username ? username : 'User');
   const displayUserGroup = userGroupCode || sessionUserGroup || 'Staff';
 
-  const [activeMenu, setActiveMenu] = React.useState('master');
+  const [activeMenu, setActiveMenu] = React.useState(typeof menu === 'string' && menu ? menu : 'master');
+
+  React.useEffect(() => {
+    if (typeof menu === 'string' && menu && menu !== 'dashboard') {
+      setActiveMenu(menu);
+    }
+  }, [menu]);
   const [viewMode, setViewMode] = React.useState<'grid' | 'list'>('grid');
   const [searchQuery, setSearchQuery] = React.useState('');
 
