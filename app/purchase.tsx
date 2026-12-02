@@ -1150,33 +1150,122 @@ export default function PurchaseScreen() {
     return true;
   };
 
-  // ================= ADD / UPDATE DETAIL =================
-  const addDetail = () => {
+  // ================= ADD / UPDATE DETAIL (Single Add workflow: validate, save to DB, advance InventoryCode) =================
+  const addDetail = async () => {
     if (!validateInventory()) return;
     if (!checkWtPCS()) return;
+
+    if (!headerState.InvoiceNo?.trim()) {
+      showToast("Invoice No is required", "error");
+      return;
+    }
+    if (!headerState.SupplierCode?.trim()) {
+      showToast("Enter supplier code.", "error");
+      return;
+    }
+    if (!headerState.Currency?.trim()) {
+      showToast("Enter currency code.", "error");
+      return;
+    }
+    const rateVal = parseFloat(headerState.Rate) || 0;
+    if (rateVal <= 0) {
+      showToast("Enter currency rate.", "error");
+      return;
+    }
+    if (!headerState.PayableGold && !headerState.PayableCash) {
+      showToast("Select payment type.", "error");
+      return;
+    }
 
     const calculatedDetail = recalculateDetailCosts(currentDetail, autoSMC);
     let newDetails = [...details];
 
     if (selectedIndex !== null) {
       newDetails[selectedIndex] = calculatedDetail;
-      showToast("Item updated successfully", "success");
     } else {
       newDetails.push(calculatedDetail);
-      showToast("Item added successfully", "success");
     }
 
-    setDetails(newDetails);
-    setSelectedIndex(null);
+    setLoading(true);
+    try {
+      const mappedDetails = newDetails.map(d => ({
+        ...d,
+        PMCType: d.PurchaseMCType === 'PerPCS' ? 'P' : 'W',
+        SMCType: d.SalesMCType === 'PerPCS' ? 'P' : 'W',
+        MC: parseFloat(d.PMCCost || d.PMC) || 0,
+        Weight: parseFloat(d.Weight) || 0,
+        StoneWeight: parseFloat(d.StoneWeight) || 0,
+        GoldLoss: parseFloat(d.GoldLoss) || 0,
+        CostPerGram: parseFloat(d.CostPerGram) || 0,
+        TotalCost: parseFloat(d.TotalCost) || 0,
+        PCS: parseInt(d.PCS, 10) || 1,
+      }));
 
-    // After Successful Line Addition: Clear only the Weight field, keep all other fields unchanged.
-    setCurrentDetail((prev: any) => ({
-      ...prev,
-      Weight: '',
-      TotalCost: '0.00',
-      PMCCost: '0.00',
-      SMCCost: '0.00',
-    }));
+      const payload = {
+        header: {
+          ...headerState,
+          PurchaseBillNo: headerState.InvoiceNo.trim(),
+          JobSheetNo: headerState.JobSheetNo.trim(),
+          PaymentType: headerState.PayableGold ? 'G' : 'C',
+        },
+        details: mappedDetails
+      };
+
+      const res = await fetch(`${API_URL}/purchase`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const json = await res.json();
+
+      if (!json.success) {
+        showToast(json.message || "Failed to save purchase", "error");
+        return;
+      }
+
+      setDetails(newDetails);
+      if (selectedIndex !== null) {
+        setSelectedIndex(null);
+        showToast("Item updated & saved successfully", "success");
+      } else {
+        showToast("Item added & saved successfully", "success");
+      }
+
+      // Advance InventoryCode sequentially for the next line
+      let nextInvCode = currentDetail.InventoryCode;
+      if (selectedIndex === null && nextInvCode) {
+        let candidate = String(nextInvCode).trim();
+        const existingCodes = new Set(
+          newDetails.map((d: any) => String(d.InventoryCode || '').trim().toUpperCase())
+        );
+        while (existingCodes.has(candidate.toUpperCase())) {
+          const m = candidate.match(/^(.*?)(\d+)$/);
+          if (m) {
+            const prefix = m[1];
+            const numStr = m[2];
+            const nextNum = (parseInt(numStr, 10) + 1).toString().padStart(numStr.length, '0');
+            candidate = `${prefix}${nextNum}`;
+          } else {
+            break;
+          }
+        }
+        nextInvCode = candidate;
+      }
+
+      // After Successful Line Addition: Clear Weight & advance InventoryCode
+      setCurrentDetail((prev: any) => ({
+        ...prev,
+        InventoryCode: nextInvCode,
+        Weight: '',
+        TotalCost: '0.00',
+        PMCCost: '0.00',
+        SMCCost: '0.00',
+      }));
+    } catch (e: any) {
+      showToast(e.message || "Error saving purchase", "error");
+    } finally {
+      setLoading(false);
+    }
   };
 
   // ================= DELETE DETAIL (from grid or bottom section) =================
@@ -1592,18 +1681,6 @@ export default function PurchaseScreen() {
             <ThemedText style={{ color: '#5C4A28', fontWeight: 'bold', fontSize: 11 }}>Clear</ThemedText>
           </TouchableOpacity>
 
-          {/* Save Button */}
-          <TouchableOpacity
-            style={[
-              styles.topActionBtn,
-              { backgroundColor: '#F9F2E2', borderColor: '#B8903B' },
-              isFormLocked && { opacity: 0.5 }
-            ]}
-            onPress={savePurchase}
-            disabled={isFormLocked}
-          >
-            <ThemedText style={{ color: '#9E6D08', fontWeight: 'bold', fontSize: 11 }}>Save</ThemedText>
-          </TouchableOpacity>
         </View>
       </View>
 
@@ -2590,25 +2667,6 @@ export default function PurchaseScreen() {
                   disabled={isFormLocked}
                 >
                   <ThemedText style={{ color: textColor, fontWeight: 'bold', fontSize: 11, textAlign: 'center' }}>Clear</ThemedText>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.actionBtn,
-                    { backgroundColor: '#FFEBEE', borderColor: '#E57373' },
-                    (isFormLocked || selectedIndex === null) && { opacity: 0.5 }
-                  ]}
-                  onPress={deleteSelectedDetail}
-                  disabled={isFormLocked || selectedIndex === null}
-                >
-                  <ThemedText style={{ color: '#C62828', fontWeight: 'bold', fontSize: 11, textAlign: 'center' }}>Delete</ThemedText>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.actionBtn, { backgroundColor: '#F5E7CA', borderColor: '#B8903B' }]}
-                  onPress={() => navigateToBarcode()}
-                >
-                  <ThemedText style={{ color: '#8D6007', fontWeight: 'bold', fontSize: 11, textAlign: 'center' }}>BarCode</ThemedText>
                 </TouchableOpacity>
               </View>
             </View>

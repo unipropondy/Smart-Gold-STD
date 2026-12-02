@@ -1318,7 +1318,22 @@ export default function DirectPurchaseScreen() {
 
             const nextInv = catDetailData?.NextInventoryCode || matchedCategory?.NextInventoryCode;
             if (!isManual && nextInv) {
-              updates.InventoryCode = nextInv.trim();
+              let candidate = nextInv.trim();
+              const existingCodes = new Set(
+                details.map((d: any) => String(d.InventoryCode || '').trim().toUpperCase())
+              );
+              while (existingCodes.has(candidate.toUpperCase())) {
+                const m = candidate.match(/^(.*?)(\d+)$/);
+                if (m) {
+                  const prefix = m[1];
+                  const numStr = m[2];
+                  const nextNum = (parseInt(numStr, 10) + 1).toString().padStart(numStr.length, '0');
+                  candidate = `${prefix}${nextNum}`;
+                } else {
+                  break;
+                }
+              }
+              updates.InventoryCode = candidate;
             }
 
             if (item.PurchaseType === 'P' || item.SalesType === 'P') {
@@ -1353,7 +1368,22 @@ export default function DirectPurchaseScreen() {
               SizeFactor: !!item.SizeFactor,
             };
             if (!isManual && item.NextInventoryCode) {
-              updates.InventoryCode = (item.NextInventoryCode || '').trim();
+              let candidate = (item.NextInventoryCode || '').trim();
+              const existingCodes = new Set(
+                details.map((d: any) => String(d.InventoryCode || '').trim().toUpperCase())
+              );
+              while (existingCodes.has(candidate.toUpperCase())) {
+                const m = candidate.match(/^(.*?)(\d+)$/);
+                if (m) {
+                  const prefix = m[1];
+                  const numStr = m[2];
+                  const nextNum = (parseInt(numStr, 10) + 1).toString().padStart(numStr.length, '0');
+                  candidate = `${prefix}${nextNum}`;
+                } else {
+                  break;
+                }
+              }
+              updates.InventoryCode = candidate;
             }
             updateDetail(updates);
           }
@@ -1764,14 +1794,20 @@ export default function DirectPurchaseScreen() {
     if (!isManual && num > 0) {
       setTimeout(() => {
         handleAddOrUpdateDetail();
-        // Re-focus Weight field for next weighing
-        weightInputRef.current?.focus();
+        // Only re-focus Weight if user hasn't already focused another input field
+        const activeTag =
+          Platform.OS === 'web' && typeof document !== 'undefined'
+            ? (document.activeElement?.tagName || '').toUpperCase()
+            : '';
+        if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
+          weightInputRef.current?.focus();
+        }
       }, 150);
     }
   };
 
-  // Line Item Add / Update / Delete / Clear
-  const handleAddOrUpdateDetail = () => {
+  // Line Item Add / Update (Single Add workflow matching frmDirectPurchase.vb: validate, calculate, save to DB, advance InventoryCode)
+  const handleAddOrUpdateDetail = async () => {
     // Sync CostPerGram from header if left blank and normalize string values
     const itemToValidate = {
       ...currentDetail,
@@ -1787,26 +1823,105 @@ export default function DirectPurchaseScreen() {
 
     const calculated = recalculateDetailCosts(itemToValidate, autoSMC, headerState.CurrencyRate);
 
-    if (selectedIndex !== null) {
-      const updated = [...details];
-      updated[selectedIndex] = calculated;
-      setDetails(updated);
-      setSelectedIndex(null);
-      showToast('Line item updated successfully');
-    } else {
-      setDetails([...details, calculated]);
-      showToast('Line item added successfully');
+    const newDetailsList = selectedIndex !== null
+      ? details.map((d: any, idx: number) => (idx === selectedIndex ? calculated : d))
+      : [...details, calculated];
+
+    const headerValidation = validatePurchaseSave(headerState, newDetailsList);
+    if (!headerValidation.isValid) {
+      showToast(headerValidation.message, 'error');
+      return;
     }
 
-    // 1. After Successful Line Addition: Clear only the Weight field, keep all other fields unchanged.
-    setCurrentDetail((prev: any) => ({
-      ...prev,
-      Weight: '',
-      NetWeight: '',
-      TotalCost: '0.00',
-      PMCCost: '0.00',
-      SMCCost: '0.00',
-    }));
+    try {
+      setSaving(true);
+      let uId = currentUserId;
+      if (!uId) {
+        const u = await getLoggedInUser();
+        uId =
+          u.userId ||
+          (params?.userId ? String(params.userId) : '') ||
+          (params?.username ? String(params.username) : '');
+        if (uId) setCurrentUserId(uId);
+      }
+
+      let jsNo = (headerState.JobSheetNo || '').trim();
+      if (!jsNo) {
+        jsNo = await fetchNextJobSheetNoApi();
+        if (jsNo) {
+          setHeaderState((prev: any) => ({ ...prev, JobSheetNo: jsNo }));
+        }
+      }
+
+      let invoiceNo = (headerState.InvoiceNo || '').trim();
+      if (!invoiceNo) {
+        invoiceNo = jsNo || `DP${Date.now().toString().slice(-8)}`;
+        setHeaderState((prev: any) => ({ ...prev, InvoiceNo: invoiceNo }));
+      }
+
+      const saveHeader = {
+        ...headerState,
+        userId: uId,
+        JobSheetNo: jsNo || headerState.JobSheetNo,
+        InvoiceNo: invoiceNo,
+      };
+
+      const res = await Promise.race([
+        saveDirectPurchaseApi(saveHeader, newDetailsList, uId),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Save request timed out. Please check backend connection.')), 90000)
+        ),
+      ]);
+
+      if (!res || !res.success) {
+        showToast(res?.message || res?.error || 'Failed to save direct purchase', 'error');
+        return;
+      }
+
+      setDetails(newDetailsList);
+      if (selectedIndex !== null) {
+        setSelectedIndex(null);
+        showToast('Line item updated & saved successfully', 'success');
+      } else {
+        showToast('Line item added & saved successfully', 'success');
+      }
+
+      // Generate next unique InventoryCode for the next line when adding in Auto mode
+      let nextInvCode = currentDetail.InventoryCode;
+      if (selectedIndex === null && !isManual && nextInvCode) {
+        let candidate = String(nextInvCode).trim();
+        const existingCodes = new Set(
+          newDetailsList.map((d: any) => String(d.InventoryCode || '').trim().toUpperCase())
+        );
+        while (existingCodes.has(candidate.toUpperCase())) {
+          const m = candidate.match(/^(.*?)(\d+)$/);
+          if (m) {
+            const prefix = m[1];
+            const numStr = m[2];
+            const nextNum = (parseInt(numStr, 10) + 1).toString().padStart(numStr.length, '0');
+            candidate = `${prefix}${nextNum}`;
+          } else {
+            break;
+          }
+        }
+        nextInvCode = candidate;
+      }
+
+      // 1. After Successful Line Addition: Clear Weight & advance InventoryCode for next item
+      setCurrentDetail((prev: any) => ({
+        ...prev,
+        InventoryCode: nextInvCode,
+        Weight: '',
+        NetWeight: '',
+        TotalCost: '0.00',
+        PMCCost: '0.00',
+        SMCCost: '0.00',
+      }));
+    } catch (e: any) {
+      showToast(e.message || 'Error occurred while saving direct purchase', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleEditDetail = (index: number) => {
@@ -1943,7 +2058,12 @@ export default function DirectPurchaseScreen() {
         InvoiceNo: invoiceNo,
       };
 
-      const res = await saveDirectPurchaseApi(saveHeader, details, uId);
+      const res = await Promise.race([
+        saveDirectPurchaseApi(saveHeader, details, uId),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Save request timed out. Please check backend connection.')), 90000)
+        ),
+      ]);
 
       if (res && res.success) {
         showToast('Direct purchase saved successfully!', 'success');
@@ -2106,20 +2226,6 @@ export default function DirectPurchaseScreen() {
           </TouchableOpacity>
 
           {/* Save Button (F8) */}
-          <TouchableOpacity
-            style={[
-              styles.topActionBtn,
-              { backgroundColor: '#F9F2E2', borderColor: '#B8903B', paddingVertical: 3, paddingHorizontal: 8 }
-            ]}
-            onPress={handleSavePurchase}
-            disabled={saving || isFormLocked}
-          >
-            {saving ? (
-              <ActivityIndicator size="small" color="#9E6D08" />
-            ) : (
-              <ThemedText style={{ color: '#9E6D08', fontWeight: 'bold', fontSize: 10.5 }}>Save</ThemedText>
-            )}
-          </TouchableOpacity>
         </View>
       </View>
 
@@ -2439,7 +2545,7 @@ export default function DirectPurchaseScreen() {
                 </View>
 
                 <View style={styles.row}>
-                  <View style={{ width: 90, flexDirection: 'row', alignItems: 'center' }}>
+                  <View style={[styles.label, { width: 90, flexDirection: 'row', alignItems: 'center', paddingRight: 0 }]}>
                     <ThemedText style={[styles.label, { width: undefined, marginRight: 6 }]}>
                       GST{parseFloat(headerState.GSTPercent) > 0 ? ` (${headerState.GSTPercent}%)` : ''}
                     </ThemedText>
@@ -2591,782 +2697,784 @@ export default function DirectPurchaseScreen() {
         {/* ================= LINE DETAIL ENTRY SECTION (BOTTOM OF PAGE) ================= */}
         <View style={[styles.goldCard, { marginTop: 4, width: '100%' }]}>
           <View style={{ padding: 6 }}>
-              {/* TABLE GRID: 2 Sublines formatted identically to purchase.tsx */}
-              <ScrollView horizontal showsHorizontalScrollIndicator={true} contentContainerStyle={{ flexGrow: 1 }}>
-                <View style={{ width: '100%', minWidth: 1200, borderWidth: 1, borderColor: '#D8CEBD', backgroundColor: '#FFFFFF', padding: 2, marginBottom: 8 }}>
-                  {/* SUBLINE 1 - ROW 1: Headers */}
-                  <View style={{ flexDirection: 'row' }}>
-                    <View style={{ width: 130, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Catalogue Code</ThemedText>
-                    </View>
-                    <View style={{ width: 180, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Category Code</ThemedText>
-                    </View>
-                    <View style={{ width: 110, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Tray Id</ThemedText>
-                    </View>
-                    <View style={{ width: 110, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Catalogue Wt</ThemedText>
-                    </View>
-                    <View style={{ width: 100, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Catalogue PCS</ThemedText>
-                    </View>
-                    <View style={{ width: 200, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Purchase MC</ThemedText>
-                    </View>
-                    <View style={{ flex: 1, minWidth: 260, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Sales MC</ThemedText>
-                    </View>
+            {/* TABLE GRID: 2 Sublines formatted identically to purchase.tsx */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={true} contentContainerStyle={{ flexGrow: 1 }}>
+              <View style={{ width: '100%', minWidth: 1200, borderWidth: 1, borderColor: '#D8CEBD', backgroundColor: '#FFFFFF', padding: 2, marginBottom: 8 }}>
+                {/* SUBLINE 1 - ROW 1: Headers */}
+                <View style={{ flexDirection: 'row' }}>
+                  <View style={{ width: 130, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Catalogue Code</ThemedText>
                   </View>
+                  <View style={{ width: 180, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Category Code</ThemedText>
+                  </View>
+                  <View style={{ width: 110, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Tray Id</ThemedText>
+                  </View>
+                  <View style={{ width: 110, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Catalogue Wt</ThemedText>
+                  </View>
+                  <View style={{ width: 100, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Catalogue PCS</ThemedText>
+                  </View>
+                  <View style={{ width: 200, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Purchase MC</ThemedText>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 260, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Sales MC</ThemedText>
+                  </View>
+                </View>
 
-                  {/* SUBLINE 1 - ROW 2: Inputs */}
-                  <View style={{ flexDirection: 'row', marginBottom: 4 }}>
-                    {/* Catalogue Code */}
-                    <View style={{ width: 130, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, flexDirection: 'row', height: 23, backgroundColor: '#FFFFFF' }}>
-                      <TextInput
-                        style={{ width: 106, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114' }}
-                        value={currentDetail.CatalogueCode}
-                        onChangeText={(t) => updateDetail('CatalogueCode', t)}
-                        onBlur={async () => {
-                          const catCode = (currentDetail.CatalogueCode || '').trim();
-                          if (!catCode) {
-                            showToast('Catalogue Code Cannot be Blank ....', 'error');
-                            return;
-                          }
-                          try {
-                            const cRes = await fetchCatalogueByCodeApi(catCode);
-                            if (cRes.success && cRes.data) {
-                              const item = cRes.data;
-                              const categoryCodeVal = (item.CategoryCode || currentDetail.CategoryCode || '').trim();
+                {/* SUBLINE 1 - ROW 2: Inputs */}
+                <View style={{ flexDirection: 'row', marginBottom: 4 }}>
+                  {/* Catalogue Code */}
+                  <View style={{ width: 130, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, flexDirection: 'row', height: 23, backgroundColor: '#FFFFFF' }}>
+                    <TextInput
+                      style={{ width: 106, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114' }}
+                      value={currentDetail.CatalogueCode}
+                      onChangeText={(t) => updateDetail('CatalogueCode', t)}
+                      onBlur={async () => {
+                        const catCode = (currentDetail.CatalogueCode || '').trim();
+                        if (!catCode) {
+                          showToast('Catalogue Code Cannot be Blank ....', 'error');
+                          return;
+                        }
+                        try {
+                          const cRes = await fetchCatalogueByCodeApi(catCode);
+                          if (cRes.success && cRes.data) {
+                            const item = cRes.data;
+                            const categoryCodeVal = (item.CategoryCode || currentDetail.CategoryCode || '').trim();
 
-                              // Fetch enriched category detail (SizeFactor, ClassCode, NextInventoryCode, CostPerGram from JobSheetDetail)
-                              let catDetailData: any = null;
-                              let costPerGramVal: any = null;
-                              if (categoryCodeVal) {
-                                try {
-                                  const catDetRes = await fetchCategoryDetailApi(categoryCodeVal, headerState.JobSheetNo, item.CatalogueCode);
-                                  if (catDetRes.success && catDetRes.category) {
-                                    catDetailData = catDetRes.category;
-                                    costPerGramVal = catDetRes.costPerGram;
-                                  }
-                                } catch (_) { }
-                              }
-
-                              // Fetch Catalogue Summary (Catalogue Weight & PCS)
-                              let catSummary: any = { weight: 0, pcs: 0 };
-                              if (item.CatalogueCode && headerState.JobSheetNo) {
-                                try {
-                                  catSummary = await fetchCatalogueSummaryApi(item.CatalogueCode, headerState.JobSheetNo);
-                                } catch (_) { }
-                              }
-
-                              const updates: any = {
-                                CatalogueCode: item.CatalogueCode || catCode,
-                                CategoryCode: categoryCodeVal,
-                                TrayId: (item.TrayId || currentDetail.TrayId || '').trim(),
-                                InventoryDescription: item.CatalogueName || currentDetail.InventoryDescription,
-                                CatalogueWeight: catSummary.weight ? Number(catSummary.weight).toFixed(2) : '0.00',
-                                CataloguePCS: catSummary.pcs ? String(catSummary.pcs) : '0',
-                                SizeFactor: catDetailData ? !!catDetailData.SizeFactor : false,
-                                ClassCode: catDetailData?.ClassCode || (categoryCodeVal ? categoryCodeVal.substring(0, 3) : ''),
-                                CostPerGram: costPerGramVal != null ? String(costPerGramVal) : (currentDetail.CostPerGram || headerState.CostPerGram || '0.00'),
-                                PCS: currentDetail.PCS || '1',
-                              };
-
-                              if (!isManual && catDetailData?.NextInventoryCode) {
-                                updates.InventoryCode = catDetailData.NextInventoryCode.trim();
-                              }
-
-                              if (item.PurchaseType === 'P' || item.SalesType === 'P') {
-                                updates.PurchaseMCType = item.PurchaseType === 'P' ? 'PerPCS' : currentDetail.PurchaseMCType;
-                                updates.SalesMCType = item.SalesType === 'P' ? 'PerPCS' : currentDetail.SalesMCType;
-                              }
-
-                              updateDetail(updates);
-                            } else {
-                              showToast('Invalid catalogue code!', 'error');
-                              updateDetail({ CatalogueCode: '', CategoryCode: '', InventoryCode: '' });
+                            // Fetch enriched category detail (SizeFactor, ClassCode, NextInventoryCode, CostPerGram from JobSheetDetail)
+                            let catDetailData: any = null;
+                            let costPerGramVal: any = null;
+                            if (categoryCodeVal) {
+                              try {
+                                const catDetRes = await fetchCategoryDetailApi(categoryCodeVal, headerState.JobSheetNo, item.CatalogueCode);
+                                if (catDetRes.success && catDetRes.category) {
+                                  catDetailData = catDetRes.category;
+                                  costPerGramVal = catDetRes.costPerGram;
+                                }
+                              } catch (_) { }
                             }
-                          } catch (_) {
+
+                            // Fetch Catalogue Summary (Catalogue Weight & PCS)
+                            let catSummary: any = { weight: 0, pcs: 0 };
+                            if (item.CatalogueCode && headerState.JobSheetNo) {
+                              try {
+                                catSummary = await fetchCatalogueSummaryApi(item.CatalogueCode, headerState.JobSheetNo);
+                              } catch (_) { }
+                            }
+
+                            const updates: any = {
+                              CatalogueCode: item.CatalogueCode || catCode,
+                              CategoryCode: categoryCodeVal,
+                              TrayId: (item.TrayId || currentDetail.TrayId || '').trim(),
+                              InventoryDescription: item.CatalogueName || currentDetail.InventoryDescription,
+                              CatalogueWeight: catSummary.weight ? Number(catSummary.weight).toFixed(2) : '0.00',
+                              CataloguePCS: catSummary.pcs ? String(catSummary.pcs) : '0',
+                              SizeFactor: catDetailData ? !!catDetailData.SizeFactor : false,
+                              ClassCode: catDetailData?.ClassCode || (categoryCodeVal ? categoryCodeVal.substring(0, 3) : ''),
+                              CostPerGram: costPerGramVal != null ? String(costPerGramVal) : (currentDetail.CostPerGram || headerState.CostPerGram || '0.00'),
+                              PCS: currentDetail.PCS || '1',
+                            };
+
+                            if (!isManual && catDetailData?.NextInventoryCode) {
+                              updates.InventoryCode = catDetailData.NextInventoryCode.trim();
+                            }
+
+                            if (item.PurchaseType === 'P' || item.SalesType === 'P') {
+                              updates.PurchaseMCType = item.PurchaseType === 'P' ? 'PerPCS' : currentDetail.PurchaseMCType;
+                              updates.SalesMCType = item.SalesType === 'P' ? 'PerPCS' : currentDetail.SalesMCType;
+                            }
+
+                            updateDetail(updates);
+                          } else {
                             showToast('Invalid catalogue code!', 'error');
                             updateDetail({ CatalogueCode: '', CategoryCode: '', InventoryCode: '' });
                           }
-                        }}
-                      />
-                      <TouchableOpacity
-                        style={{ width: 22, backgroundColor: '#FAF4E6', borderLeftWidth: 1, borderColor: '#D8CEBD', justifyContent: 'center', alignItems: 'center', flexShrink: 0 }}
-                        onPress={fetchCatalogues}
-                      >
-                        <ThemedText style={{ color: '#6E4E10', fontWeight: 'bold', fontSize: 9.5 }}>...</ThemedText>
-                      </TouchableOpacity>
-                    </View>
-
-                    {/* Category Code (without LOV button as requested) */}
-                    <View style={{ width: 180, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114' }}
-                        value={currentDetail.CategoryCode}
-                        onChangeText={(t) => updateDetail('CategoryCode', t)}
-                        onBlur={async () => {
-                          const catg = (currentDetail.CategoryCode || '').trim();
-                          if (!catg) {
-                            showToast('Category Code Cannot be Blank ....', 'error');
-                            return;
-                          }
-                          try {
-                            const catDetailRes = await fetchCategoryDetailApi(catg, headerState.JobSheetNo, currentDetail.CatalogueCode);
-                            if (catDetailRes.success && catDetailRes.category) {
-                              const cData = catDetailRes.category;
-                              const updates: any = {
-                                CategoryCode: catg,
-                                ClassCode: cData.ClassCode || catg.substring(0, 3),
-                                SizeFactor: !!cData.SizeFactor,
-                              };
-                              if (!isManual && cData.NextInventoryCode) {
-                                updates.InventoryCode = cData.NextInventoryCode.trim();
-                              }
-                              if (catDetailRes.costPerGram != null) {
-                                updates.CostPerGram = String(catDetailRes.costPerGram);
-                              }
-                              updateDetail(updates);
-                            }
-                          } catch (_) { }
-                        }}
-                      />
-                    </View>
-
-                    {/* Tray Id */}
-                    <View style={{ width: 110, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, flexDirection: 'row', height: 23, backgroundColor: '#FFFFFF' }}>
-                      <TextInput
-                        style={{ width: 86, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114' }}
-                        value={currentDetail.TrayId}
-                        onChangeText={(t) => updateDetail('TrayId', t)}
-                        onBlur={async () => {
-                          const tray = (currentDetail.TrayId || '').trim();
-                          if (!tray) {
-                            showToast('Tray Id Cannot be Blank ....', 'error');
-                            return;
-                          }
-                          try {
-                            const res = await fetchTraysApi();
-                            if (res.success && Array.isArray(res.data)) {
-                              const match = res.data.find((tr: any) => (tr.TrayId || '').trim().toUpperCase() === tray.toUpperCase());
-                              if (!match) {
-                                showToast('Invalid tray ID!', 'error');
-                              }
-                            }
-                          } catch (_) { }
-                        }}
-                      />
-                      <TouchableOpacity
-                        style={{ width: 22, backgroundColor: '#FAF4E6', borderLeftWidth: 1, borderColor: '#D8CEBD', justifyContent: 'center', alignItems: 'center', flexShrink: 0 }}
-                        onPress={fetchTrays}
-                      >
-                        <ThemedText style={{ color: '#6E4E10', fontWeight: 'bold', fontSize: 9.5 }}>...</ThemedText>
-                      </TouchableOpacity>
-                    </View>
-
-                    {/* Catalogue Wt */}
-                    <View style={{ width: 110, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
-                        value={currentDetail.CatalogueWeight}
-                        onChangeText={(t) => updateDetail('CatalogueWeight', t)}
-                        keyboardType="numeric"
-                      />
-                    </View>
-
-                    {/* Catalogue PCS */}
-                    <View style={{ width: 100, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
-                        value={currentDetail.CataloguePCS}
-                        onChangeText={(t) => updateDetail('CataloguePCS', t)}
-                        keyboardType="numeric"
-                      />
-                    </View>
-
-                    {/* Purchase MC */}
-                    <View style={{ width: 200, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', height: 23, backgroundColor: '#FAF8F3', paddingHorizontal: 4 }}>
-                      <Radio
-                        label="Per Gram"
-                        selected={currentDetail.PurchaseMCType === 'PerGram'}
-                        onPress={() => updateDetail('PurchaseMCType', 'PerGram')}
-                      />
-                      <Radio
-                        label="Per PCS"
-                        selected={currentDetail.PurchaseMCType === 'PerPCS'}
-                        onPress={() => updateDetail('PurchaseMCType', 'PerPCS')}
-                      />
-                    </View>
-
-                    {/* Sales MC */}
-                    <View style={{ flex: 1, minWidth: 260, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', height: 23, backgroundColor: '#FAF8F3', paddingHorizontal: 4 }}>
-                      <Checkbox
-                        label="AUTO"
-                        selected={autoSMC}
-                        onPress={() => setAutoSMC(!autoSMC)}
-                      />
-                      <Checkbox
-                        label="PCS"
-                        selected={salesPCS}
-                        onPress={() => setSalesPCS(!salesPCS)}
-                      />
-                      <Radio
-                        label="Per Gram"
-                        selected={currentDetail.SalesMCType === 'PerGram'}
-                        onPress={() => updateDetail('SalesMCType', 'PerGram')}
-                      />
-                      <Radio
-                        label="Per PCS"
-                        selected={currentDetail.SalesMCType === 'PerPCS'}
-                        onPress={() => updateDetail('SalesMCType', 'PerPCS')}
-                      />
-                    </View>
-                  </View>
-
-                  {/* SUBLINE 2 - ROW 3: Headers */}
-                  <View style={{ flexDirection: 'row' }}>
-                    <View style={{ width: 130, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Inventory Code</ThemedText>
-                    </View>
-                    <View style={{ flex: 2, minWidth: 200, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Inventory Description</ThemedText>
-                    </View>
-                    <View style={{ width: 85, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Weight</ThemedText>
-                    </View>
-                    <View style={{ width: 95, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Size Code</ThemedText>
-                    </View>
-                    <View style={{ width: 85, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Gold Loss</ThemedText>
-                    </View>
-                    <View style={{ width: 95, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Cost / g</ThemedText>
-                    </View>
-                    <View style={{ width: 80, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>PMC</ThemedText>
-                    </View>
-                    <View style={{ width: 80, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>SMC</ThemedText>
-                    </View>
-                    <View style={{ width: 65, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>PCS</ThemedText>
-                    </View>
-                    <View style={{ flex: 1, minWidth: 110, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
-                      <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Total Cost</ThemedText>
-                    </View>
-                  </View>
-
-                  {/* SUBLINE 2 - ROW 4: Inputs */}
-                  <View style={{ flexDirection: 'row' }}>
-                    {/* Inventory Code */}
-                    <View style={{ width: 130, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, height: 23, backgroundColor: !isManual ? '#F8F5EE' : '#FFFFFF' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114' }}
-                        value={currentDetail.InventoryCode}
-                        onChangeText={(t) => updateDetail('InventoryCode', t)}
-                        onBlur={() => {
-                          if (!currentDetail.InventoryCode?.trim()) {
-                            showToast('Inventory Code Cannot be Blank ....', 'error');
-                          }
-                        }}
-                        editable={isManual}
-                      />
-                    </View>
-
-                    {/* Inventory Description */}
-                    <View style={{ flex: 2, minWidth: 200, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114' }}
-                        value={currentDetail.InventoryDescription}
-                        onChangeText={(t) => updateDetail('InventoryDescription', t)}
-                        onBlur={() => {
-                          if (!currentDetail.InventoryDescription?.trim() && !currentDetail.Description?.trim()) {
-                            showToast('Description Cannot be Blank ....', 'error');
-                          }
-                        }}
-                      />
-                    </View>
-
-                    {/* Weight */}
-                    <View style={{ width: 85, borderWidth: 1, borderColor: scaleConnected ? '#2E7D32' : '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: scaleConnected ? '#FAFFF9' : '#FFFFFF' }}>
-                      <TextInput
-                        ref={weightInputRef}
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right', fontWeight: scaleConnected ? 'bold' : 'normal' }}
-                        value={currentDetail.Weight}
-                        onChangeText={(t) => updateDetail('Weight', t)}
-                        onBlur={async () => {
-                          const w = parseFloat(currentDetail.Weight) || 0;
-                          const isPiece = currentDetail.PurchaseMCType === 'PerPCS' || salesPCS;
-                          if (w < 0) {
-                            showToast('Invalid weight!', 'error');
-                            return;
-                          }
-                          if (!isPiece && w <= 0) {
-                            showToast('Invalid weight!', 'error');
-                            return;
-                          }
-                          await handleProcessReceivedWeight(currentDetail.Weight);
-                        }}
-                        keyboardType="numeric"
-                        placeholder={scaleConnected ? "Live" : "0.00"}
-                        placeholderTextColor="#81C784"
-                      />
-                    </View>
-
-                    {/* Size Code */}
-                    <View style={{ width: 95, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, flexDirection: 'row', height: 23, backgroundColor: '#FFFFFF' }}>
-                      <TextInput
-                        style={{ width: 71, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'center' }}
-                        value={String(currentDetail.SizeCode ?? '')}
-                        onChangeText={(t) => updateDetail('SizeCode', t)}
-                        onBlur={async () => {
-                          const size = String(currentDetail.SizeCode ?? '').trim();
-                          if (currentDetail.SizeFactor && !size) {
-                            showToast('SizeCode Cannot be Empty', 'error');
-                            return;
-                          }
-                          if (size) {
-                            try {
-                              const sRes = await fetchSizesApi();
-                              if (sRes.success && Array.isArray(sRes.data)) {
-                                const match = sRes.data.find((sz: any) => String(sz.SizeCode ?? '').trim().toUpperCase() === size.toUpperCase());
-                                if (!match) {
-                                  showToast('Invalid Size Code!', 'error');
-                                  updateDetail('SizeCode', '');
-                                }
-                              }
-                            } catch (_) { }
-                          }
-                        }}
-                      />
-                      <TouchableOpacity style={{ width: 22, backgroundColor: '#FAF4E6', borderLeftWidth: 1, borderColor: '#D8CEBD', justifyContent: 'center', alignItems: 'center', flexShrink: 0 }} onPress={fetchSizes}>
-                        <ThemedText style={{ color: '#6E4E10', fontWeight: 'bold', fontSize: 9.5 }}>...</ThemedText>
-                      </TouchableOpacity>
-                    </View>
-
-                    {/* Gold Loss */}
-                    <View style={{ width: 85, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
-                        value={currentDetail.GoldLoss}
-                        onChangeText={(t) => updateDetail('GoldLoss', t)}
-                        keyboardType="numeric"
-                      />
-                    </View>
-
-                    {/* Cost / g */}
-                    <View style={{ width: 95, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
-                        value={currentDetail.CostPerGram}
-                        onChangeText={(t) => updateDetail('CostPerGram', t)}
-                        onBlur={() => {
-                          let cpg = (currentDetail.CostPerGram || '').trim();
-                          if (!cpg) {
-                            cpg = headerState.CostPerGram || '0.00';
-                            updateDetail('CostPerGram', cpg);
-                          }
-                          const val = parseFloat(cpg) || 0;
-                          const isPiece = currentDetail.PurchaseMCType === 'PerPCS';
-                          if (!isPiece && val <= 0) {
-                            showToast('Invalid cost per gram!', 'error');
-                          }
-                        }}
-                        placeholder={headerState.CostPerGram}
-                        keyboardType="numeric"
-                      />
-                    </View>
-
-                    {/* PMC */}
-                    <View style={{ width: 80, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
-                        value={currentDetail.PMC}
-                        onChangeText={(t) => updateDetail('PMC', t)}
-                        keyboardType="numeric"
-                      />
-                    </View>
-
-                    {/* SMC */}
-                    <View style={{ width: 80, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: autoSMC ? '#F8F5EE' : '#FFFFFF' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
-                        value={currentDetail.SMC}
-                        onChangeText={(t) => updateDetail('SMC', t)}
-                        editable={!autoSMC}
-                        keyboardType="numeric"
-                      />
-                    </View>
-
-                    {/* PCS */}
-                    <View style={{ width: 65, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
-                        value={currentDetail.PCS}
-                        onChangeText={(t) => updateDetail('PCS', t)}
-                        onBlur={() => {
-                          const p = parseInt(currentDetail.PCS, 10) || 0;
-                          if (p < 1) {
-                            showToast('Invalid pcs!', 'error');
-                            updateDetail('PCS', '1');
-                          } else {
-                            updateDetail('PCS', String(p));
-                          }
-                        }}
-                        keyboardType="numeric"
-                      />
-                    </View>
-
-                    {/* Total Cost */}
-                    <View style={{ flex: 1, minWidth: 110, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#F8F5EE' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#9E6D08', textAlign: 'right', fontWeight: 'bold' }}
-                        value={currentDetail.TotalCost}
-                        editable={false}
-                      />
-                    </View>
-                  </View>
-
-                  {/* SUBLINE 3 - ROW 5: Second input row (matches VB.NET Panel1 y=92 controls) */}
-                  {/* No separate header row - fields align under Subline 2 column positions */}
-                  <View style={{ flexDirection: 'row' }}>
-                    {/* Spacer under Inventory Code (width: 130) */}
-                    <View style={{ width: 130, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, height: 23, backgroundColor: '#FAF8F3' }} />
-
-                    {/* Diamond/Stone Description — same column as Inventory Description (flex: 2, minWidth: 200) */}
-                    <View style={{ flex: 2, minWidth: 200, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114' }}
-                        value={currentDetail.DiamondDescription}
-                        onChangeText={(t) => updateDetail('DiamondDescription', t)}
-                        maxLength={50}
-                        placeholder="Stone Description"
-                        placeholderTextColor="#C0A87A"
-                      />
-                    </View>
-
-                    {/* Stone Weight — same column as Weight (width: 85) */}
-                    <View style={{ width: 85, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
-                        value={currentDetail.StoneWeight}
-                        onChangeText={(t) => updateDetail('StoneWeight', t)}
-                        keyboardType="numeric"
-                        placeholder="0.000"
-                        placeholderTextColor="#C0A87A"
-                      />
-                    </View>
-
-                    {/* Spacer under Size Code (width: 95) */}
-                    <View style={{ width: 95, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FAF8F3' }} />
-
-                    {/* Net Weight (readonly) — same column as Gold Loss (width: 85) */}
-                    <View style={{ width: 85, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#F8F5EE' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#6E4E10', textAlign: 'right', fontWeight: 'bold' }}
-                        value={currentDetail.NetWeight}
-                        editable={false}
-                        placeholder="Net Wt"
-                        placeholderTextColor="#C0A87A"
-                      />
-                    </View>
-
-                    {/* Spacer under Cost / g (width: 95) */}
-                    <View style={{ width: 95, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FAF8F3' }} />
-
-                    {/* PMC Cost (readonly) — same column as PMC (width: 80) */}
-                    <View style={{ width: 80, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#F8F5EE' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#6E4E10', textAlign: 'right', fontWeight: 'bold' }}
-                        value={currentDetail.PMCCost}
-                        editable={false}
-                      />
-                    </View>
-
-                    {/* SMC Cost (readonly) — same column as SMC (width: 80) */}
-                    <View style={{ width: 80, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#F8F5EE' }}>
-                      <TextInput
-                        style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#6E4E10', textAlign: 'right', fontWeight: 'bold' }}
-                        value={currentDetail.SMCCost}
-                        editable={false}
-                      />
-                    </View>
-
-                    {/* Spacer under PCS (width: 65) */}
-                    <View style={{ width: 65, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FAF8F3' }} />
-
-                    {/* Spacer under Total Cost (flex: 1, minWidth: 110) */}
-                    <View style={{ flex: 1, minWidth: 110, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FAF8F3' }} />
-                  </View>
-                </View>
-              </ScrollView>
-
-              {/* CHECKBOXES & ACTION BUTTONS ROW */}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, borderTopWidth: 1, borderTopColor: '#F0E6D2', paddingTop: 4 }}>
-                <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-                  <Checkbox
-                    label="Addl. Desc"
-                    selected={currentDetail.AddlDesc}
-                    onPress={() => {
-                      const nextVal = !currentDetail.AddlDesc;
-                      updateDetail('AddlDesc', nextVal);
-                      if (nextVal) setAddlDescModalVisible(true);
-                    }}
-                  />
-                  {currentDetail.AddlDesc && (
-                    <TouchableOpacity
-                      style={[styles.actionBtn, { backgroundColor: '#FDF7EB', borderColor: '#B8903B' }]}
-                      onPress={() => setAddlDescModalVisible(true)}
-                    >
-                      <ThemedText style={{ color: '#9E6D08', fontSize: 11, fontWeight: 'bold' }}>Edit Addl Desc</ThemedText>
-                    </TouchableOpacity>
-                  )}
-                  <Checkbox
-                    label="IPM"
-                    selected={currentDetail.IPM}
-                    onPress={() => updateDetail('IPM', !currentDetail.IPM)}
-                  />
-                  <Checkbox
-                    label="Image"
-                    selected={imageModalVisible}
-                    onPress={() => setImageModalVisible(!imageModalVisible)}
-                  />
-                  <Checkbox
-                    label="TradeIn Inventory"
-                    selected={currentDetail.TradeInInventory}
-                    onPress={() => updateDetail('TradeInInventory', !currentDetail.TradeInInventory)}
-                  />
-                </View>
-
-                <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                  <TouchableOpacity
-                    style={[
-                      styles.actionBtn,
-                      {
-                        backgroundColor: isManual ? '#FFEBEE' : '#FFFFFF',
-                        borderColor: isManual ? '#C62828' : '#2E7D32',
-                        borderWidth: 1.5,
-                      }
-                    ]}
-                    onPress={() => setIsManual(!isManual)}
-                  >
-                    <ThemedText
-                      style={{
-                        color: isManual ? '#C62828' : '#2E7D32',
-                        fontWeight: 'bold',
-                        fontSize: 10,
-                        textAlign: 'center',
+                        } catch (_) {
+                          showToast('Invalid catalogue code!', 'error');
+                          updateDetail({ CatalogueCode: '', CategoryCode: '', InventoryCode: '' });
+                        }
                       }}
+                    />
+                    <TouchableOpacity
+                      style={{ width: 22, backgroundColor: '#FAF4E6', borderLeftWidth: 1, borderColor: '#D8CEBD', justifyContent: 'center', alignItems: 'center', flexShrink: 0 }}
+                      onPress={fetchCatalogues}
                     >
-                      {isManual ? 'MANUAL (F10)' : 'AUTO (F10)'}
-                    </ThemedText>
-                  </TouchableOpacity>
+                      <ThemedText style={{ color: '#6E4E10', fontWeight: 'bold', fontSize: 9.5 }}>...</ThemedText>
+                    </TouchableOpacity>
+                  </View>
 
-                  <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: '#F9F2E2', borderColor: '#B8903B' }]}
-                    onPress={handleAddOrUpdateDetail}
-                  >
-                    <ThemedText style={{ color: '#9E6D08', fontWeight: 'bold', fontSize: 10.5, textAlign: 'center' }}>
-                      {selectedIndex !== null ? 'Update' : 'Add Line'}
-                    </ThemedText>
-                  </TouchableOpacity>
+                  {/* Category Code (without LOV button as requested) */}
+                  <View style={{ width: 180, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114' }}
+                      value={currentDetail.CategoryCode}
+                      onChangeText={(t) => updateDetail('CategoryCode', t)}
+                      onBlur={async () => {
+                        const catg = (currentDetail.CategoryCode || '').trim();
+                        if (!catg) {
+                          showToast('Category Code Cannot be Blank ....', 'error');
+                          return;
+                        }
+                        try {
+                          const catDetailRes = await fetchCategoryDetailApi(catg, headerState.JobSheetNo, currentDetail.CatalogueCode);
+                          if (catDetailRes.success && catDetailRes.category) {
+                            const cData = catDetailRes.category;
+                            const updates: any = {
+                              CategoryCode: catg,
+                              ClassCode: cData.ClassCode || catg.substring(0, 3),
+                              SizeFactor: !!cData.SizeFactor,
+                            };
+                            if (!isManual && cData.NextInventoryCode) {
+                              updates.InventoryCode = cData.NextInventoryCode.trim();
+                            }
+                            if (catDetailRes.costPerGram != null) {
+                              updates.CostPerGram = String(catDetailRes.costPerGram);
+                            }
+                            updateDetail(updates);
+                          }
+                        } catch (_) { }
+                      }}
+                    />
+                  </View>
 
-                  <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: '#FFFFFF', borderColor: '#D8CEBD' }]}
-                    onPress={handleClearDetail}
-                  >
-                    <ThemedText style={{ color: '#554736', fontWeight: 'bold', fontSize: 10.5, textAlign: 'center' }}>Clear</ThemedText>
-                  </TouchableOpacity>
+                  {/* Tray Id */}
+                  <View style={{ width: 110, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, flexDirection: 'row', height: 23, backgroundColor: '#FFFFFF' }}>
+                    <TextInput
+                      style={{ width: 86, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114' }}
+                      value={currentDetail.TrayId}
+                      onChangeText={(t) => updateDetail('TrayId', t)}
+                      onBlur={async () => {
+                        const tray = (currentDetail.TrayId || '').trim();
+                        if (!tray) {
+                          showToast('Tray Id Cannot be Blank ....', 'error');
+                          return;
+                        }
+                        try {
+                          const res = await fetchTraysApi();
+                          if (res.success && Array.isArray(res.data)) {
+                            const match = res.data.find((tr: any) => (tr.TrayId || '').trim().toUpperCase() === tray.toUpperCase());
+                            if (!match) {
+                              showToast('Invalid tray ID!', 'error');
+                            }
+                          }
+                        } catch (_) { }
+                      }}
+                    />
+                    <TouchableOpacity
+                      style={{ width: 22, backgroundColor: '#FAF4E6', borderLeftWidth: 1, borderColor: '#D8CEBD', justifyContent: 'center', alignItems: 'center', flexShrink: 0 }}
+                      onPress={fetchTrays}
+                    >
+                      <ThemedText style={{ color: '#6E4E10', fontWeight: 'bold', fontSize: 9.5 }}>...</ThemedText>
+                    </TouchableOpacity>
+                  </View>
 
-                  <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: '#FFEBEE', borderColor: '#E57373' }]}
-                    onPress={handleDeleteDetail}
-                  >
-                    <ThemedText style={{ color: '#C62828', fontWeight: 'bold', fontSize: 10.5, textAlign: 'center' }}>Delete</ThemedText>
-                  </TouchableOpacity>
+                  {/* Catalogue Wt */}
+                  <View style={{ width: 110, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
+                      value={currentDetail.CatalogueWeight}
+                      onChangeText={(t) => updateDetail('CatalogueWeight', t)}
+                      keyboardType="numeric"
+                    />
+                  </View>
 
-                  <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: '#F5E7CA', borderColor: '#B8903B' }]}
-                    onPress={() => {
-                      const code = (currentDetail.InventoryCode || (selectedIndex !== null ? details[selectedIndex]?.InventoryCode : '') || '').trim();
-                      if (code) {
-                        router.push({ pathname: '/barcode', params: { inventoryCode: code } });
-                      } else {
-                        router.push('/barcode' as any);
-                      }
-                    }}
-                  >
-                    <ThemedText style={{ color: '#8D6007', fontWeight: 'bold', fontSize: 10.5, textAlign: 'center' }}>BarCode</ThemedText>
-                  </TouchableOpacity>
+                  {/* Catalogue PCS */}
+                  <View style={{ width: 100, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
+                      value={currentDetail.CataloguePCS}
+                      onChangeText={(t) => updateDetail('CataloguePCS', t)}
+                      keyboardType="numeric"
+                    />
+                  </View>
+
+                  {/* Purchase MC */}
+                  <View style={{ width: 200, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', height: 23, backgroundColor: '#FAF8F3', paddingHorizontal: 4 }}>
+                    <Radio
+                      label="Per Gram"
+                      selected={currentDetail.PurchaseMCType === 'PerGram'}
+                      onPress={() => updateDetail('PurchaseMCType', 'PerGram')}
+                    />
+                    <Radio
+                      label="Per PCS"
+                      selected={currentDetail.PurchaseMCType === 'PerPCS'}
+                      onPress={() => updateDetail('PurchaseMCType', 'PerPCS')}
+                    />
+                  </View>
+
+                  {/* Sales MC */}
+                  <View style={{ flex: 1, minWidth: 260, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', height: 23, backgroundColor: '#FAF8F3', paddingHorizontal: 4 }}>
+                    <Checkbox
+                      label="AUTO"
+                      selected={autoSMC}
+                      onPress={() => setAutoSMC(!autoSMC)}
+                    />
+                    <Checkbox
+                      label="PCS"
+                      selected={salesPCS}
+                      onPress={() => setSalesPCS(!salesPCS)}
+                    />
+                    <Radio
+                      label="Per Gram"
+                      selected={currentDetail.SalesMCType === 'PerGram'}
+                      onPress={() => updateDetail('SalesMCType', 'PerGram')}
+                    />
+                    <Radio
+                      label="Per PCS"
+                      selected={currentDetail.SalesMCType === 'PerPCS'}
+                      onPress={() => updateDetail('SalesMCType', 'PerPCS')}
+                    />
+                  </View>
+                </View>
+
+                {/* SUBLINE 2 - ROW 3: Headers */}
+                <View style={{ flexDirection: 'row' }}>
+                  <View style={{ width: 130, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Inventory Code</ThemedText>
+                  </View>
+                  <View style={{ flex: 2, minWidth: 200, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Inventory Description</ThemedText>
+                  </View>
+                  <View style={{ width: 85, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Weight</ThemedText>
+                  </View>
+                  <View style={{ width: 95, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Size Code</ThemedText>
+                  </View>
+                  <View style={{ width: 85, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Gold Loss</ThemedText>
+                  </View>
+                  <View style={{ width: 95, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Cost / g</ThemedText>
+                  </View>
+                  <View style={{ width: 80, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>PMC</ThemedText>
+                  </View>
+                  <View style={{ width: 80, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>SMC</ThemedText>
+                  </View>
+                  <View style={{ width: 65, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>PCS</ThemedText>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 110, backgroundColor: '#FAF4E6', borderWidth: 1, borderColor: '#D8CEBD', borderLeftWidth: 0, paddingVertical: 1, justifyContent: 'center' }}>
+                    <ThemedText style={{ color: '#6E4E10', fontSize: 10.5, fontWeight: 'bold', textAlign: 'center' }}>Total Cost</ThemedText>
+                  </View>
+                </View>
+
+                {/* SUBLINE 2 - ROW 4: Inputs */}
+                <View style={{ flexDirection: 'row' }}>
+                  {/* Inventory Code */}
+                  <View style={{ width: 130, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, height: 23, backgroundColor: !isManual ? '#F8F5EE' : '#FFFFFF' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114' }}
+                      value={currentDetail.InventoryCode}
+                      onChangeText={(t) => updateDetail('InventoryCode', t)}
+                      onBlur={() => {
+                        if (!currentDetail.InventoryCode?.trim()) {
+                          showToast('Inventory Code Cannot be Blank ....', 'error');
+                        }
+                      }}
+                      editable={isManual}
+                    />
+                  </View>
+
+                  {/* Inventory Description */}
+                  <View style={{ flex: 2, minWidth: 200, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114' }}
+                      value={currentDetail.InventoryDescription}
+                      onChangeText={(t) => updateDetail('InventoryDescription', t)}
+                      onBlur={() => {
+                        if (!currentDetail.InventoryDescription?.trim() && !currentDetail.Description?.trim()) {
+                          showToast('Description Cannot be Blank ....', 'error');
+                        }
+                      }}
+                    />
+                  </View>
+
+                  {/* Weight */}
+                  <View style={{ width: 85, borderWidth: 1, borderColor: scaleConnected ? '#2E7D32' : '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: scaleConnected ? '#FAFFF9' : '#FFFFFF' }}>
+                    <TextInput
+                      ref={weightInputRef}
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right', fontWeight: scaleConnected ? 'bold' : 'normal' }}
+                      value={currentDetail.Weight}
+                      onChangeText={(t) => updateDetail('Weight', t)}
+                      onBlur={async () => {
+                        const rawW = String(currentDetail.Weight ?? '').trim();
+                        if (!rawW) return;
+                        const w = parseFloat(rawW);
+                        const isPiece = currentDetail.PurchaseMCType === 'PerPCS' || salesPCS;
+                        if (isNaN(w) || w < 0) {
+                          showToast('Invalid weight!', 'error');
+                          return;
+                        }
+                        if (!isPiece && w <= 0) {
+                          showToast('Invalid weight!', 'error');
+                          return;
+                        }
+                        await handleProcessReceivedWeight(rawW);
+                      }}
+                      keyboardType="numeric"
+                      placeholder={scaleConnected ? "Live" : "0.00"}
+                      placeholderTextColor="#81C784"
+                    />
+                  </View>
+
+                  {/* Size Code */}
+                  <View style={{ width: 95, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, flexDirection: 'row', height: 23, backgroundColor: '#FFFFFF' }}>
+                    <TextInput
+                      style={{ width: 71, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'center' }}
+                      value={String(currentDetail.SizeCode ?? '')}
+                      onChangeText={(t) => updateDetail('SizeCode', t)}
+                      onBlur={async () => {
+                        const size = String(currentDetail.SizeCode ?? '').trim();
+                        if (currentDetail.SizeFactor && !size) {
+                          showToast('SizeCode Cannot be Empty', 'error');
+                          return;
+                        }
+                        if (size) {
+                          try {
+                            const sRes = await fetchSizesApi();
+                            if (sRes.success && Array.isArray(sRes.data)) {
+                              const match = sRes.data.find((sz: any) => String(sz.SizeCode ?? '').trim().toUpperCase() === size.toUpperCase());
+                              if (!match) {
+                                showToast('Invalid Size Code!', 'error');
+                                updateDetail('SizeCode', '');
+                              }
+                            }
+                          } catch (_) { }
+                        }
+                      }}
+                    />
+                    <TouchableOpacity style={{ width: 22, backgroundColor: '#FAF4E6', borderLeftWidth: 1, borderColor: '#D8CEBD', justifyContent: 'center', alignItems: 'center', flexShrink: 0 }} onPress={fetchSizes}>
+                      <ThemedText style={{ color: '#6E4E10', fontWeight: 'bold', fontSize: 9.5 }}>...</ThemedText>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Gold Loss */}
+                  <View style={{ width: 85, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
+                      value={currentDetail.GoldLoss}
+                      onChangeText={(t) => updateDetail('GoldLoss', t)}
+                      keyboardType="numeric"
+                    />
+                  </View>
+
+                  {/* Cost / g */}
+                  <View style={{ width: 95, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
+                      value={currentDetail.CostPerGram}
+                      onChangeText={(t) => updateDetail('CostPerGram', t)}
+                      onBlur={() => {
+                        let cpg = (currentDetail.CostPerGram || '').trim();
+                        if (!cpg) {
+                          cpg = headerState.CostPerGram || '0.00';
+                          updateDetail('CostPerGram', cpg);
+                        }
+                        const val = parseFloat(cpg) || 0;
+                        const isPiece = currentDetail.PurchaseMCType === 'PerPCS';
+                        if (!isPiece && val <= 0) {
+                          showToast('Invalid cost per gram!', 'error');
+                        }
+                      }}
+                      placeholder={headerState.CostPerGram}
+                      keyboardType="numeric"
+                    />
+                  </View>
+
+                  {/* PMC */}
+                  <View style={{ width: 80, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
+                      value={currentDetail.PMC}
+                      onChangeText={(t) => updateDetail('PMC', t)}
+                      keyboardType="numeric"
+                    />
+                  </View>
+
+                  {/* SMC */}
+                  <View style={{ width: 80, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: autoSMC ? '#F8F5EE' : '#FFFFFF' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
+                      value={currentDetail.SMC}
+                      onChangeText={(t) => updateDetail('SMC', t)}
+                      editable={!autoSMC}
+                      keyboardType="numeric"
+                    />
+                  </View>
+
+                  {/* PCS */}
+                  <View style={{ width: 65, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
+                      value={currentDetail.PCS}
+                      onChangeText={(t) => updateDetail('PCS', t)}
+                      onBlur={() => {
+                        const p = parseInt(currentDetail.PCS, 10) || 0;
+                        if (p < 1) {
+                          showToast('Invalid pcs!', 'error');
+                          updateDetail('PCS', '1');
+                        } else {
+                          updateDetail('PCS', String(p));
+                        }
+                      }}
+                      keyboardType="numeric"
+                    />
+                  </View>
+
+                  {/* Total Cost */}
+                  <View style={{ flex: 1, minWidth: 110, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#F8F5EE' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#9E6D08', textAlign: 'right', fontWeight: 'bold' }}
+                      value={currentDetail.TotalCost}
+                      editable={false}
+                    />
+                  </View>
+                </View>
+
+                {/* SUBLINE 3 - ROW 5: Second input row (matches VB.NET Panel1 y=92 controls) */}
+                {/* No separate header row - fields align under Subline 2 column positions */}
+                <View style={{ flexDirection: 'row' }}>
+                  {/* Spacer under Inventory Code (width: 130) */}
+                  <View style={{ width: 130, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, height: 23, backgroundColor: '#FAF8F3' }} />
+
+                  {/* Diamond/Stone Description — same column as Inventory Description (flex: 2, minWidth: 200) */}
+                  <View style={{ flex: 2, minWidth: 200, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114' }}
+                      value={currentDetail.DiamondDescription}
+                      onChangeText={(t) => updateDetail('DiamondDescription', t)}
+                      maxLength={50}
+                      placeholder="Stone Description"
+                      placeholderTextColor="#C0A87A"
+                    />
+                  </View>
+
+                  {/* Stone Weight — same column as Weight (width: 85) */}
+                  <View style={{ width: 85, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FFFFFF' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#2B2114', textAlign: 'right' }}
+                      value={currentDetail.StoneWeight}
+                      onChangeText={(t) => updateDetail('StoneWeight', t)}
+                      keyboardType="numeric"
+                      placeholder="0.000"
+                      placeholderTextColor="#C0A87A"
+                    />
+                  </View>
+
+                  {/* Spacer under Size Code (width: 95) */}
+                  <View style={{ width: 95, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FAF8F3' }} />
+
+                  {/* Net Weight (readonly) — same column as Gold Loss (width: 85) */}
+                  <View style={{ width: 85, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#F8F5EE' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#6E4E10', textAlign: 'right', fontWeight: 'bold' }}
+                      value={currentDetail.NetWeight}
+                      editable={false}
+                      placeholder="Net Wt"
+                      placeholderTextColor="#C0A87A"
+                    />
+                  </View>
+
+                  {/* Spacer under Cost / g (width: 95) */}
+                  <View style={{ width: 95, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FAF8F3' }} />
+
+                  {/* PMC Cost (readonly) — same column as PMC (width: 80) */}
+                  <View style={{ width: 80, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#F8F5EE' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#6E4E10', textAlign: 'right', fontWeight: 'bold' }}
+                      value={currentDetail.PMCCost}
+                      editable={false}
+                    />
+                  </View>
+
+                  {/* SMC Cost (readonly) — same column as SMC (width: 80) */}
+                  <View style={{ width: 80, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#F8F5EE' }}>
+                    <TextInput
+                      style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#6E4E10', textAlign: 'right', fontWeight: 'bold' }}
+                      value={currentDetail.SMCCost}
+                      editable={false}
+                    />
+                  </View>
+
+                  {/* Spacer under PCS (width: 65) */}
+                  <View style={{ width: 65, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FAF8F3' }} />
+
+                  {/* Spacer under Total Cost (flex: 1, minWidth: 110) */}
+                  <View style={{ flex: 1, minWidth: 110, borderWidth: 1, borderColor: '#D8CEBD', borderTopWidth: 0, borderLeftWidth: 0, height: 23, backgroundColor: '#FAF8F3' }} />
                 </View>
               </View>
+            </ScrollView>
 
-              {/* IPM DETAILS EXPANDABLE BOX */}
-              {currentDetail.IPM && (
-                <View style={styles.ipmContainer}>
-                  <ThemedText style={styles.ipmHeader}>IPM Details (Investment Precious Metals)</ThemedText>
-                  <View style={styles.ipmRow}>
-                    <View style={styles.ipmCol}>
-                      <ThemedText style={styles.ipmLabel}>Type:</ThemedText>
-                      <TextInput
-                        style={[styles.input, { width: 90 }]}
-                        value={currentDetail.IPMType}
-                        onChangeText={(t) => updateDetail('IPMType', t)}
-                        onBlur={() => {
-                          if (currentDetail.IPM && !currentDetail.IPMType?.trim()) {
-                            showToast('Type Cannot be Blank ....', 'error');
-                          }
-                        }}
-                        placeholder="Bar / Coin"
-                      />
-                    </View>
-                    <View style={styles.ipmCol}>
-                      <ThemedText style={styles.ipmLabel}>Bar No:</ThemedText>
-                      <TextInput
-                        style={[styles.input, { width: 100 }]}
-                        value={currentDetail.IPMBarNo}
-                        onChangeText={(t) => updateDetail('IPMBarNo', t)}
-                        onBlur={() => {
-                          if (currentDetail.IPM && !currentDetail.IPMBarNo?.trim()) {
-                            showToast('BarNo Cannot be Blank ....', 'error');
-                          }
-                        }}
-                      />
-                    </View>
-                    <View style={styles.ipmCol}>
-                      <ThemedText style={styles.ipmLabel}>Purity:</ThemedText>
-                      <TextInput
-                        style={[styles.input, { width: 70 }]}
-                        value={currentDetail.IPMPurity}
-                        onChangeText={(t) => updateDetail('IPMPurity', t)}
-                        onBlur={() => {
-                          if (currentDetail.IPM && !currentDetail.IPMPurity?.trim()) {
-                            showToast('Purity Cannot be Blank ....', 'error');
-                          }
-                        }}
-                        placeholder="999.9"
-                      />
-                    </View>
-                    <View style={styles.ipmCol}>
-                      <ThemedText style={styles.ipmLabel}>GST Type:</ThemedText>
-                      <TextInput
-                        style={[styles.input, { width: 80 }]}
-                        value={currentDetail.IPMGSTType}
-                        onChangeText={(t) => updateDetail('IPMGSTType', t)}
-                        onBlur={() => {
-                          if (currentDetail.IPM && !currentDetail.IPMGSTType?.trim()) {
-                            showToast('GST Type Cannot be Blank ....', 'error');
-                          }
-                        }}
-                      />
-                    </View>
-                    <View style={styles.ipmCol}>
-                      <ThemedText style={styles.ipmLabel}>Refiner:</ThemedText>
-                      <View style={{ flexDirection: 'row' }}>
-                        <TextInput
-                          style={[styles.input, { width: 85, borderTopRightRadius: 0, borderBottomRightRadius: 0 }]}
-                          value={currentDetail.IPMRefiner}
-                          onChangeText={(t) => updateDetail('IPMRefiner', t)}
-                          onBlur={() => {
-                            if (currentDetail.IPM && !currentDetail.IPMRefiner?.trim()) {
-                              showToast('Refiner Cannot be Blank ....', 'error');
-                            }
-                          }}
-                        />
-                        <TouchableOpacity style={[styles.lookupBtn, { width: 24 }]} onPress={fetchRefiners}>
-                          <ThemedText style={{ fontSize: 10 }}>...</ThemedText>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                    <View style={styles.ipmCol}>
-                      <ThemedText style={styles.ipmLabel}>Country:</ThemedText>
-                      <View style={{ flexDirection: 'row' }}>
-                        <TextInput
-                          style={[styles.input, { width: 85, borderTopRightRadius: 0, borderBottomRightRadius: 0 }]}
-                          value={currentDetail.IPMCountry}
-                          onChangeText={(t) => updateDetail('IPMCountry', t)}
-                          onBlur={() => {
-                            if (currentDetail.IPM && !currentDetail.IPMCountry?.trim()) {
-                              showToast('Country Cannot be Blank ....', 'error');
-                            }
-                          }}
-                        />
-                        <TouchableOpacity style={[styles.lookupBtn, { width: 24 }]} onPress={fetchCountries}>
-                          <ThemedText style={{ fontSize: 10 }}>...</ThemedText>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
+            {/* CHECKBOXES & ACTION BUTTONS ROW */}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, borderTopWidth: 1, borderTopColor: '#F0E6D2', paddingTop: 4 }}>
+              <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                <Checkbox
+                  label="Addl. Desc"
+                  selected={currentDetail.AddlDesc}
+                  onPress={() => {
+                    const nextVal = !currentDetail.AddlDesc;
+                    updateDetail('AddlDesc', nextVal);
+                    if (nextVal) setAddlDescModalVisible(true);
+                  }}
+                />
+                {currentDetail.AddlDesc && (
+                  <TouchableOpacity
+                    style={[styles.actionBtn, { backgroundColor: '#FDF7EB', borderColor: '#B8903B' }]}
+                    onPress={() => setAddlDescModalVisible(true)}
+                  >
+                    <ThemedText style={{ color: '#9E6D08', fontSize: 11, fontWeight: 'bold' }}>Edit Addl Desc</ThemedText>
+                  </TouchableOpacity>
+                )}
+                <Checkbox
+                  label="IPM"
+                  selected={currentDetail.IPM}
+                  onPress={() => updateDetail('IPM', !currentDetail.IPM)}
+                />
+                <Checkbox
+                  label="Image"
+                  selected={imageModalVisible}
+                  onPress={() => setImageModalVisible(!imageModalVisible)}
+                />
+                <Checkbox
+                  label="TradeIn Inventory"
+                  selected={currentDetail.TradeInInventory}
+                  onPress={() => updateDetail('TradeInInventory', !currentDetail.TradeInInventory)}
+                />
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                <TouchableOpacity
+                  style={[
+                    styles.actionBtn,
+                    {
+                      backgroundColor: isManual ? '#FFEBEE' : '#FFFFFF',
+                      borderColor: isManual ? '#C62828' : '#2E7D32',
+                      borderWidth: 1.5,
+                    }
+                  ]}
+                  onPress={() => setIsManual(!isManual)}
+                >
+                  <ThemedText
+                    style={{
+                      color: isManual ? '#C62828' : '#2E7D32',
+                      fontWeight: 'bold',
+                      fontSize: 10,
+                      textAlign: 'center',
+                    }}
+                  >
+                    {isManual ? 'MANUAL (F10)' : 'AUTO (F10)'}
+                  </ThemedText>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.actionBtn, { backgroundColor: '#F9F2E2', borderColor: '#B8903B' }]}
+                  onPress={handleAddOrUpdateDetail}
+                >
+                  <ThemedText style={{ color: '#9E6D08', fontWeight: 'bold', fontSize: 10.5, textAlign: 'center' }}>
+                    {selectedIndex !== null ? 'Update' : 'Add Line'}
+                  </ThemedText>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.actionBtn, { backgroundColor: '#FFFFFF', borderColor: '#D8CEBD' }]}
+                  onPress={handleClearDetail}
+                >
+                  <ThemedText style={{ color: '#554736', fontWeight: 'bold', fontSize: 10.5, textAlign: 'center' }}>Clear</ThemedText>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.actionBtn, { backgroundColor: '#FFEBEE', borderColor: '#E57373' }]}
+                  onPress={handleDeleteDetail}
+                >
+                  <ThemedText style={{ color: '#C62828', fontWeight: 'bold', fontSize: 10.5, textAlign: 'center' }}>Delete</ThemedText>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.actionBtn, { backgroundColor: '#F5E7CA', borderColor: '#B8903B' }]}
+                  onPress={() => {
+                    const code = (currentDetail.InventoryCode || (selectedIndex !== null ? details[selectedIndex]?.InventoryCode : '') || '').trim();
+                    if (code) {
+                      router.push({ pathname: '/barcode', params: { inventoryCode: code } });
+                    } else {
+                      router.push('/barcode' as any);
+                    }
+                  }}
+                >
+                  <ThemedText style={{ color: '#8D6007', fontWeight: 'bold', fontSize: 10.5, textAlign: 'center' }}>BarCode</ThemedText>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* IPM DETAILS EXPANDABLE BOX */}
+            {currentDetail.IPM && (
+              <View style={styles.ipmContainer}>
+                <ThemedText style={styles.ipmHeader}>IPM Details (Investment Precious Metals)</ThemedText>
+                <View style={styles.ipmRow}>
+                  <View style={styles.ipmCol}>
+                    <ThemedText style={styles.ipmLabel}>Type:</ThemedText>
+                    <TextInput
+                      style={[styles.input, { width: 90 }]}
+                      value={currentDetail.IPMType}
+                      onChangeText={(t) => updateDetail('IPMType', t)}
+                      onBlur={() => {
+                        if (currentDetail.IPM && !currentDetail.IPMType?.trim()) {
+                          showToast('Type Cannot be Blank ....', 'error');
+                        }
+                      }}
+                      placeholder="Bar / Coin"
+                    />
                   </View>
-                </View>
-              )}
-
-              {/* TRADEIN INVENTORY EXPANDABLE BOX */}
-              {currentDetail.TradeInInventory && (
-                <View style={styles.tradeInContainer}>
-                  <ThemedText style={styles.tradeInHeader}>TradeIn Inventory Details</ThemedText>
-                  <View style={styles.tradeInRow}>
-                    <ThemedText style={styles.tradeInLabel}>Inventory Code:</ThemedText>
-                    <View style={{ flexDirection: 'row', width: 140 }}>
+                  <View style={styles.ipmCol}>
+                    <ThemedText style={styles.ipmLabel}>Bar No:</ThemedText>
+                    <TextInput
+                      style={[styles.input, { width: 100 }]}
+                      value={currentDetail.IPMBarNo}
+                      onChangeText={(t) => updateDetail('IPMBarNo', t)}
+                      onBlur={() => {
+                        if (currentDetail.IPM && !currentDetail.IPMBarNo?.trim()) {
+                          showToast('BarNo Cannot be Blank ....', 'error');
+                        }
+                      }}
+                    />
+                  </View>
+                  <View style={styles.ipmCol}>
+                    <ThemedText style={styles.ipmLabel}>Purity:</ThemedText>
+                    <TextInput
+                      style={[styles.input, { width: 70 }]}
+                      value={currentDetail.IPMPurity}
+                      onChangeText={(t) => updateDetail('IPMPurity', t)}
+                      onBlur={() => {
+                        if (currentDetail.IPM && !currentDetail.IPMPurity?.trim()) {
+                          showToast('Purity Cannot be Blank ....', 'error');
+                        }
+                      }}
+                      placeholder="999.9"
+                    />
+                  </View>
+                  <View style={styles.ipmCol}>
+                    <ThemedText style={styles.ipmLabel}>GST Type:</ThemedText>
+                    <TextInput
+                      style={[styles.input, { width: 80 }]}
+                      value={currentDetail.IPMGSTType}
+                      onChangeText={(t) => updateDetail('IPMGSTType', t)}
+                      onBlur={() => {
+                        if (currentDetail.IPM && !currentDetail.IPMGSTType?.trim()) {
+                          showToast('GST Type Cannot be Blank ....', 'error');
+                        }
+                      }}
+                    />
+                  </View>
+                  <View style={styles.ipmCol}>
+                    <ThemedText style={styles.ipmLabel}>Refiner:</ThemedText>
+                    <View style={{ flexDirection: 'row' }}>
                       <TextInput
-                        style={[styles.input, { flex: 1, borderTopRightRadius: 0, borderBottomRightRadius: 0 }]}
-                        value={currentDetail.TradeInInventoryCode}
-                        onChangeText={(t) => updateDetail('TradeInInventoryCode', t)}
+                        style={[styles.input, { width: 85, borderTopRightRadius: 0, borderBottomRightRadius: 0 }]}
+                        value={currentDetail.IPMRefiner}
+                        onChangeText={(t) => updateDetail('IPMRefiner', t)}
+                        onBlur={() => {
+                          if (currentDetail.IPM && !currentDetail.IPMRefiner?.trim()) {
+                            showToast('Refiner Cannot be Blank ....', 'error');
+                          }
+                        }}
                       />
-                      <TouchableOpacity style={[styles.lookupBtn, { width: 28 }]} onPress={fetchTradeInSearch}>
-                        <ThemedText style={styles.lookupBtnText}>...</ThemedText>
+                      <TouchableOpacity style={[styles.lookupBtn, { width: 24 }]} onPress={fetchRefiners}>
+                        <ThemedText style={{ fontSize: 10 }}>...</ThemedText>
                       </TouchableOpacity>
                     </View>
-
-                    <ThemedText style={styles.tradeInLabel}>Description:</ThemedText>
-                    <TextInput
-                      style={[styles.input, styles.readonlyInput, { flex: 1 }]}
-                      value={currentDetail.TradeInDescription}
-                      editable={false}
-                    />
-
-                    <ThemedText style={styles.tradeInLabel}>Weight:</ThemedText>
-                    <TextInput
-                      style={[styles.input, styles.readonlyInput, { width: 80, textAlign: 'right' }]}
-                      value={currentDetail.TradeInWeight}
-                      editable={false}
-                    />
-
-                    <ThemedText style={styles.tradeInLabel}>Invoice No:</ThemedText>
-                    <TextInput
-                      style={[styles.input, styles.readonlyInput, { width: 90 }]}
-                      value={currentDetail.TradeInInvoice}
-                      editable={false}
-                    />
                   </View>
-                </View>
-              )}
-
-              {/* ORDER INVENTORY ITEM LINK EXPANDABLE BOX (When Ordered is checked in header) */}
-              {headerState.Ordered && (
-                <View style={[styles.tradeInContainer, { backgroundColor: '#F0F7FF', borderColor: '#B3D4FC' }]}>
-                  <ThemedText style={[styles.tradeInHeader, { color: '#0D47A1' }]}>Linked Order Inventory Item</ThemedText>
-                  <View style={styles.tradeInRow}>
-                    <ThemedText style={[styles.tradeInLabel, { color: '#1565C0' }]}>Order Item Code:</ThemedText>
-                    <View style={{ flexDirection: 'row', width: 170 }}>
+                  <View style={styles.ipmCol}>
+                    <ThemedText style={styles.ipmLabel}>Country:</ThemedText>
+                    <View style={{ flexDirection: 'row' }}>
                       <TextInput
-                        style={[styles.input, { flex: 1, borderTopRightRadius: 0, borderBottomRightRadius: 0 }]}
-                        value={currentDetail.OrderInventoryCode}
-                        onChangeText={(t) => updateDetail('OrderInventoryCode', t)}
-                        placeholder="Select item..."
+                        style={[styles.input, { width: 85, borderTopRightRadius: 0, borderBottomRightRadius: 0 }]}
+                        value={currentDetail.IPMCountry}
+                        onChangeText={(t) => updateDetail('IPMCountry', t)}
+                        onBlur={() => {
+                          if (currentDetail.IPM && !currentDetail.IPMCountry?.trim()) {
+                            showToast('Country Cannot be Blank ....', 'error');
+                          }
+                        }}
                       />
-                      <TouchableOpacity style={[styles.lookupBtn, { width: 28 }]} onPress={fetchOrderInventoryDetailsSearch}>
-                        <ThemedText style={styles.lookupBtnText}>...</ThemedText>
+                      <TouchableOpacity style={[styles.lookupBtn, { width: 24 }]} onPress={fetchCountries}>
+                        <ThemedText style={{ fontSize: 10 }}>...</ThemedText>
                       </TouchableOpacity>
                     </View>
-                    <ThemedText style={{ fontSize: 11, color: '#546E7A', marginLeft: 8 }}>
-                      {currentDetail.OrderInventoryCode ? `Linked to Order ${headerState.OrderNo}` : `Pick item from Order ${headerState.OrderNo || '(Select Order No first)'}`}
-                    </ThemedText>
                   </View>
                 </View>
-              )}
+              </View>
+            )}
+
+            {/* TRADEIN INVENTORY EXPANDABLE BOX */}
+            {currentDetail.TradeInInventory && (
+              <View style={styles.tradeInContainer}>
+                <ThemedText style={styles.tradeInHeader}>TradeIn Inventory Details</ThemedText>
+                <View style={styles.tradeInRow}>
+                  <ThemedText style={styles.tradeInLabel}>Inventory Code:</ThemedText>
+                  <View style={{ flexDirection: 'row', width: 140 }}>
+                    <TextInput
+                      style={[styles.input, { flex: 1, borderTopRightRadius: 0, borderBottomRightRadius: 0 }]}
+                      value={currentDetail.TradeInInventoryCode}
+                      onChangeText={(t) => updateDetail('TradeInInventoryCode', t)}
+                    />
+                    <TouchableOpacity style={[styles.lookupBtn, { width: 28 }]} onPress={fetchTradeInSearch}>
+                      <ThemedText style={styles.lookupBtnText}>...</ThemedText>
+                    </TouchableOpacity>
+                  </View>
+
+                  <ThemedText style={styles.tradeInLabel}>Description:</ThemedText>
+                  <TextInput
+                    style={[styles.input, styles.readonlyInput, { flex: 1 }]}
+                    value={currentDetail.TradeInDescription}
+                    editable={false}
+                  />
+
+                  <ThemedText style={styles.tradeInLabel}>Weight:</ThemedText>
+                  <TextInput
+                    style={[styles.input, styles.readonlyInput, { width: 80, textAlign: 'right' }]}
+                    value={currentDetail.TradeInWeight}
+                    editable={false}
+                  />
+
+                  <ThemedText style={styles.tradeInLabel}>Invoice No:</ThemedText>
+                  <TextInput
+                    style={[styles.input, styles.readonlyInput, { width: 90 }]}
+                    value={currentDetail.TradeInInvoice}
+                    editable={false}
+                  />
+                </View>
+              </View>
+            )}
+
+            {/* ORDER INVENTORY ITEM LINK EXPANDABLE BOX (When Ordered is checked in header) */}
+            {headerState.Ordered && (
+              <View style={[styles.tradeInContainer, { backgroundColor: '#F0F7FF', borderColor: '#B3D4FC' }]}>
+                <ThemedText style={[styles.tradeInHeader, { color: '#0D47A1' }]}>Linked Order Inventory Item</ThemedText>
+                <View style={styles.tradeInRow}>
+                  <ThemedText style={[styles.tradeInLabel, { color: '#1565C0' }]}>Order Item Code:</ThemedText>
+                  <View style={{ flexDirection: 'row', width: 170 }}>
+                    <TextInput
+                      style={[styles.input, { flex: 1, borderTopRightRadius: 0, borderBottomRightRadius: 0 }]}
+                      value={currentDetail.OrderInventoryCode}
+                      onChangeText={(t) => updateDetail('OrderInventoryCode', t)}
+                      placeholder="Select item..."
+                    />
+                    <TouchableOpacity style={[styles.lookupBtn, { width: 28 }]} onPress={fetchOrderInventoryDetailsSearch}>
+                      <ThemedText style={styles.lookupBtnText}>...</ThemedText>
+                    </TouchableOpacity>
+                  </View>
+                  <ThemedText style={{ fontSize: 11, color: '#546E7A', marginLeft: 8 }}>
+                    {currentDetail.OrderInventoryCode ? `Linked to Order ${headerState.OrderNo}` : `Pick item from Order ${headerState.OrderNo || '(Select Order No first)'}`}
+                  </ThemedText>
+                </View>
+              </View>
+            )}
           </View>
         </View>
       </ScrollView>

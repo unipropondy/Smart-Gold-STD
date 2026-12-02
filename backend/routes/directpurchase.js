@@ -796,6 +796,35 @@ router.post("/", async (req, res) => {
         VALUES (${iV.join(', ')})
       `);
 
+      // 2b. Advance tblCategory.NextInventoryCode so subsequent purchase entries continue the sequence
+      if (categoryCode && invCode) {
+        const m = invCode.match(/^(.*?)(\d+)$/);
+        if (m) {
+          const prefix = m[1];
+          const numStr = m[2];
+          const nextNum = (parseInt(numStr, 10) + 1).toString().padStart(numStr.length, '0');
+          const nextInvCode = `${prefix}${nextNum}`;
+          try {
+            await new sql.Request(transaction)
+              .input("NextInvCode", sql.VarChar(50), nextInvCode)
+              .input("CatCode", sql.VarChar(50), categoryCode)
+              .query(`
+                UPDATE tblCategory
+                SET NextInventoryCode = @NextInvCode
+                WHERE RTRIM(CategoryCode) = @CatCode
+                  AND (
+                    NextInventoryCode IS NULL
+                    OR RTRIM(NextInventoryCode) = ''
+                    OR LEN(RTRIM(NextInventoryCode)) < LEN(@NextInvCode)
+                    OR (LEN(RTRIM(NextInventoryCode)) = LEN(@NextInvCode) AND RTRIM(NextInventoryCode) < @NextInvCode)
+                  )
+              `);
+          } catch (catUpdErr) {
+            console.warn("tblCategory NextInventoryCode update warning:", catUpdErr.message);
+          }
+        }
+      }
+
       // 3. Direct insert into tblInventoryStock
       const stockReq = new sql.Request(transaction);
       const sC = [];
