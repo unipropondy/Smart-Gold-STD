@@ -335,16 +335,16 @@ export default function CategoryScreen() {
 
   const openEditModal = (item: any) => {
     setIsEditing(true);
-    setCategoryCode(item.CategoryCode || '');
-    setCategoryName(item.CategoryName || '');
-    setClassCode(item.ClassCode || '');
-    setClassName(item.ClassName || '');
+    setCategoryCode(String(item.CategoryCode || '').trim());
+    setCategoryName(String(item.CategoryName || '').trim());
+    setClassCode(String(item.ClassCode || '').trim());
+    setClassName(String(item.ClassName || '').trim());
     setSizeFactor(item.SizeFactor === 1 || item.SizeFactor === true || item.SizeFactor === '1');
-    setFromInventoryCode(item.FromInventoryCode || '');
-    setToInventoryCode(item.ToInventoryCode || '');
-    setNextInventoryCode(item.NextInventoryCode || '');
-    setInventoryPrefix(item.InventoryPrefix || '');
-    setRemarks(item.Remarks || '');
+    setFromInventoryCode(String(item.FromInventoryCode || '').trim());
+    setToInventoryCode(String(item.ToInventoryCode || '').trim());
+    setNextInventoryCode(String(item.NextInventoryCode || '').trim());
+    setInventoryPrefix(String(item.InventoryPrefix || '').trim());
+    setRemarks(String(item.Remarks || '').trim());
     setShowInReceipt(item.ShowInReceipt === 1 || item.ShowInReceipt === true || item.ShowInReceipt === '1');
     setIsModalVisible(true);
   };

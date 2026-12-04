@@ -51,6 +51,18 @@ export default function UserPermissionScreen() {
   // Matrix of permissions for all Menu Page nodes
   const [nodePermissions, setNodePermissions] = useState<NodePermissionState[]>([]);
   const [isGroupLookupVisible, setIsGroupLookupVisible] = useState(false);
+  const [toast, setToast] = useState<{ visible: boolean; message: string; type: 'success' | 'error' }>({
+    visible: false,
+    message: '',
+    type: 'success',
+  });
+
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ visible: true, message, type });
+    setTimeout(() => {
+      setToast(prev => ({ ...prev, visible: false }));
+    }, 3000);
+  };
 
   // 1. Fetch available User Groups
   const fetchGroups = async () => {
@@ -144,7 +156,7 @@ export default function UserPermissionScreen() {
   // Save permissions to tblUserpermission using nodeName as FormCode
   const handleSaveAll = async () => {
     if (!selectedGroupCode) {
-      Alert.alert('Validation Error', 'Please select a User Group first');
+      showToast('Please select a User Group first', 'error');
       return;
     }
 
@@ -166,14 +178,14 @@ export default function UserPermissionScreen() {
 
       const json = await res.json();
       if (json.success) {
-        Alert.alert('Success', `Menu node permissions for user group '${selectedGroupCode}' saved successfully!`);
+        showToast(`Menu node permissions for user group '${selectedGroupCode}' saved successfully!`, 'success');
         refreshPermissions();
         fetchPermissionsForGroup(selectedGroupCode);
       } else {
-        Alert.alert('Error', json.message || 'Failed to save permissions');
+        showToast(json.message || 'Failed to save permissions', 'error');
       }
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Error saving permissions');
+      showToast(e.message || 'Error saving permissions', 'error');
     } finally {
       setSavingBatch(false);
     }
@@ -192,6 +204,27 @@ export default function UserPermissionScreen() {
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header Bar */}
+      {toast.visible && (
+        <View
+          style={{
+            position: 'absolute',
+            top: 16,
+            alignSelf: 'center',
+            zIndex: 9999,
+            backgroundColor: toast.type === 'error' ? '#D32F2F' : '#2E7D32',
+            paddingHorizontal: 16,
+            paddingVertical: 10,
+            borderRadius: 8,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            elevation: 6,
+          }}
+        >
+          <Ionicons name={toast.type === 'error' ? 'alert-circle' : 'checkmark-circle'} size={16} color="#FFFFFF" />
+          <ThemedText style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600' }}>{toast.message}</ThemedText>
+        </View>
+      )}
       <View style={[styles.header, { borderBottomColor: borderColor, backgroundColor: cardColor }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>

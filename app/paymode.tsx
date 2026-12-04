@@ -232,9 +232,9 @@ export default function PaymodeScreen() {
 
   const openEditModal = (item: any) => {
     setIsEditing(true);
-    setPayMode(item.PayMode);
+    setPayMode(String(item.PayMode || '').trim());
     setPosition(item.Position?.toString() || '1');
-    setDescription(item.Description || '');
+    setDescription(String(item.Description || '').trim());
     setCommission(item.Commission?.toString() || '0.00');
     setActive(item.Active === 1 || item.Active === true);
     setIsModalVisible(true);

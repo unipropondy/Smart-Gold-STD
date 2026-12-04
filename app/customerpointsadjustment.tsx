@@ -99,9 +99,9 @@ export default function CustomerPointsAdjustmentScreen() {
       const json = await res.json();
 
       if (json.success && json.customer) {
-        setCustomerCode(json.customer.CustomerCode);
-        setCustomerName(json.customer.CustomerName || '');
-        setCustomerType(json.customer.CustomerType || '');
+        setCustomerCode(String(json.customer.CustomerCode || '').trim());
+        setCustomerName(String(json.customer.CustomerName || '').trim());
+        setCustomerType(String(json.customer.CustomerType || '').trim());
         setPreviousPoints((json.customer.TotalRewardPoints || 0).toString());
         setSalesData(json.sales || []);
       } else {
@@ -183,7 +183,7 @@ export default function CustomerPointsAdjustmentScreen() {
   };
 
   const selectInvoice = (item: any) => {
-    setInvoiceNo(item.InvoiceNo || '');
+    setInvoiceNo(String(item.InvoiceNo || '').trim());
     setTotalValue((item.NetTotal || 0).toString());
   };
 

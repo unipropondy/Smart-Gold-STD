@@ -14,7 +14,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   TouchableOpacity,
   UIManager,
   View
@@ -31,8 +30,8 @@ import { ThemedText } from '@/components/themed-text';
 import { API_BASE_URL } from '@/constants/api';
 import { MENU_STRUCTURE } from '@/constants/menuConfig';
 import { useThemeContext } from '@/contexts/ThemeContext';
-import { useThemeColors } from '@/hooks/useThemeColors';
 import { useUserPermissions } from '@/contexts/UserPermissionContext';
+import { useThemeColors } from '@/hooks/useThemeColors';
 
 interface ClassRateItem {
   ClassCode: string;
@@ -113,7 +112,7 @@ export default function DashboardScreen() {
         const g = window.localStorage.getItem('userGroup') || window.sessionStorage.getItem('userGroup') || '';
         if (u) setSessionUserName(u);
         if (g) setSessionUserGroup(g);
-      } catch (_) {}
+      } catch (_) { }
     }
   }, [userGroupCode]);
 
@@ -165,7 +164,7 @@ export default function DashboardScreen() {
           setClassRates(json.data);
           found = true;
         }
-      } catch (_) {}
+      } catch (_) { }
 
       // 2. Fallback to dailyclassrate/today
       if (!found) {
@@ -176,7 +175,7 @@ export default function DashboardScreen() {
             setClassRates(json.data);
             found = true;
           }
-        } catch (_) {}
+        } catch (_) { }
       }
 
       // 3. Fallback to /dailyclassrate
@@ -188,7 +187,7 @@ export default function DashboardScreen() {
             setClassRates(json.data.slice(0, 10));
             found = true;
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     } catch (err) {
       console.error('Failed to load rates:', err);
@@ -254,7 +253,7 @@ export default function DashboardScreen() {
           }
           fetchedDirectly = true;
         }
-      } catch (_) {}
+      } catch (_) { }
 
       if (fetchedDirectly) {
         setLoadingCharts(false);
@@ -302,7 +301,7 @@ export default function DashboardScreen() {
 
         items.forEach((item) => {
           const dStr = String(item.InvoiceDate || item.JobSheetDate || item.CreateDate || item.TransDate || item.Date || fromDate).slice(0, 10);
-          
+
           // Compute amount: check GrandTotal, TotalCost, NetAmount, TotalAmount, or Weight * CostPerGram, or MC
           let amt = Number(item.GrandTotal || item.TotalCost || item.NetAmount || item.TotalAmount || item.Amount || 0);
           const wt = Number(item.Weight || item.TotalWeight || item.GrossWeight || 0);
@@ -883,11 +882,11 @@ export default function DashboardScreen() {
                     try {
                       window.localStorage.clear();
                       window.sessionStorage.clear();
-                    } catch (_) {}
+                    } catch (_) { }
                   }
                   try {
                     await AsyncStorage.clear();
-                  } catch (_) {}
+                  } catch (_) { }
                   await clearPermissions();
                   router.replace('/login');
                 }}
@@ -1125,11 +1124,11 @@ function CleanInteractiveChart({
 
   const conicStyle = Platform.OS === 'web'
     ? {
-        backgroundImage: `conic-gradient(${conicStops.join(', ')})`,
-      }
+      backgroundImage: `conic-gradient(${conicStops.join(', ')})`,
+    }
     : {
-        backgroundColor: palette[0].solid,
-      };
+      backgroundColor: palette[0].solid,
+    };
 
   // Helper to detect which segment is hovered based on pointer angle on the donut
   const handleDonutMouseMove = (e: any) => {
@@ -1141,7 +1140,7 @@ function CleanInteractiveChart({
       const x = (e.clientX || e.nativeEvent.clientX) - cx;
       const y = (e.clientY || e.nativeEvent.clientY) - cy;
       const dist = Math.sqrt(x * x + y * y);
-      
+
       // Radius of outer ring is 95, inner hole is 58
       if (dist < 50 || dist > 105) {
         // Outside or in the center hole
@@ -1163,7 +1162,7 @@ function CleanInteractiveChart({
         }
         accumulated += pct;
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   return (
@@ -1735,14 +1734,14 @@ const styles: any = StyleSheet.create({
   /* ===================== TICKER MARQUEE ===================== */
   tickerWrapper: {
     position: 'relative',
-    height: 54,
+    height: 60,
     borderRadius: 27,
     borderWidth: 2,
-    borderColor: '#FBBF24',
+    borderColor: '#fdf4ebff',
     marginBottom: 10,
     overflow: 'hidden',
     backgroundColor: '#FFFBEB',
-    shadowColor: '#D97706',
+    shadowColor: '#d88c35ff',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.12,
     shadowRadius: 8,
@@ -1830,7 +1829,7 @@ const styles: any = StyleSheet.create({
     letterSpacing: 0.3,
   },
   pricePill: {
-    backgroundColor: '#FDE68A',
+    backgroundColor: '#fde68ac7',
     paddingHorizontal: 12,
     height: '100%',
     justifyContent: 'center',

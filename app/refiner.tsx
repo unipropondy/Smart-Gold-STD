@@ -189,9 +189,9 @@ export default function RefinerScreen() {
 
   const openEditModal = (item: any) => {
     setIsEditing(true);
-    setRefinerCode(item.RefinerCode);
-    setRefinerName(item.RefinerName || '');
-    setType(item.Type || 'GOLD');
+    setRefinerCode(String(item.RefinerCode || '').trim());
+    setRefinerName(String(item.RefinerName || '').trim());
+    setType(String(item.Type || 'GOLD').trim());
     setIsModalVisible(true);
   };
 

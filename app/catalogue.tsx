@@ -241,9 +241,9 @@ export default function CatalogueScreen() {
 
   const openEditModal = (item: any) => {
     setIsEditing(true);
-    setCatalogueCode(item.CatalogueCode);
-    setCatalogueName(item.CatalogueName || '');
-    setCategoryCode(item.CategoryCode || '');
+    setCatalogueCode(String(item.CatalogueCode || '').trim());
+    setCatalogueName(String(item.CatalogueName || '').trim());
+    setCategoryCode(String(item.CategoryCode || '').trim());
     
     // Find category name from our lookup data
     const matchedCategory = categories.find((c: any) => c.CategoryCode === item.CategoryCode);

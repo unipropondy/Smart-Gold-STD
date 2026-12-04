@@ -189,9 +189,9 @@ export default function CountryScreen() {
 
   const openEditModal = (item: any) => {
     setIsEditing(true);
-    setCountryCode(item.CountryCode);
-    setCountryName(item.CountryName || '');
-    setType(item.Type || 'GOLD');
+    setCountryCode(String(item.CountryCode || '').trim());
+    setCountryName(String(item.CountryName || '').trim());
+    setType(String(item.Type || 'GOLD').trim());
     setIsModalVisible(true);
   };
 

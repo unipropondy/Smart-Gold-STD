@@ -107,14 +107,14 @@ export default function OutletCustomerScreen() {
       const json = await res.json();
       if (json.success) {
         const item = json.data;
-        setCustomerCode(item.CustomerCode);
-        setCustomerName(item.CustomerName || '');
-        setCustomerType(item.CustomerType || 'RUBY');
-        setMobile(item.Mobile || '');
-        setEMail(item.eMail || '');
-        setNricNo(item.NRICNo || '');
-        setRemarks(item.Remarks || '');
-        setDateType(item.DateType || '');
+        setCustomerCode(String(item.CustomerCode || '').trim());
+        setCustomerName(String(item.CustomerName || '').trim());
+        setCustomerType(String(item.CustomerType || 'RUBY').trim());
+        setMobile(String(item.Mobile || '').trim());
+        setEMail(String(item.eMail || '').trim());
+        setNricNo(String(item.NRICNo || '').trim());
+        setRemarks(String(item.Remarks || '').trim());
+        setDateType(String(item.DateType || '').trim());
         setIsEditing(true);
       } else {
         showToast("Customer not found", "error");

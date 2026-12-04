@@ -162,9 +162,9 @@ export default function PayoutMasterScreen() {
 
   const openEditModal = (item: any) => {
     setIsEditing(true);
-    setCode(item.Code != null ? String(item.Code) : '');
-    setDescription(item.Description != null ? String(item.Description) : '');
-    setRemarks(item.Remarks != null ? String(item.Remarks) : '');
+    setCode(item.Code != null ? String(item.Code).trim() : '');
+    setDescription(item.Description != null ? String(item.Description).trim() : '');
+    setRemarks(item.Remarks != null ? String(item.Remarks).trim() : '');
     setIsModalVisible(true);
   };
 

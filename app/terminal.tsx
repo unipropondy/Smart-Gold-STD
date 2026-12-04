@@ -187,7 +187,7 @@ export default function TerminalScreen() {
   const openEditModal = (item: any) => {
     setIsEditing(true);
     const cleanData = Object.keys(item).reduce((acc: any, key) => {
-      acc[key] = item[key] === null ? '' : String(item[key]);
+      acc[key] = item[key] === null ? '' : String(item[key]).trim();
       return acc;
     }, {});
     setFormData({ ...EMPTY_FORM, ...cleanData });

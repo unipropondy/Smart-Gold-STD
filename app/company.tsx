@@ -205,7 +205,7 @@ export default function CompanyScreen() {
   const openEditModal = (item: any) => {
     setIsEditing(true);
     const cleanData = Object.keys(item).reduce((acc: any, key) => {
-      acc[key] = item[key] === null ? '' : String(item[key]);
+      acc[key] = item[key] === null ? '' : String(item[key]).trim();
       return acc;
     }, {});
     setFormData({ ...EMPTY_FORM, ...cleanData });
@@ -238,7 +238,7 @@ export default function CompanyScreen() {
   const renderInput = (label: string, field: string, maxLength?: number, customWidth?: string) => {
     const isRequired = label.includes('*');
     const labelText = label.replace('*', '').trim();
-    const isCodeDisabled = isEditing && field === 'CompanyID';
+    const isCodeDisabled = isEditing && (field === 'CompanyID' || field === 'Name');
 
     return (
       <View style={[styles.inputGroup, customWidth ? { width: customWidth as any } : {}]}>

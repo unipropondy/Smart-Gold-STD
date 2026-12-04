@@ -188,10 +188,10 @@ export default function SizeMasterScreen() {
 
   const openEditModal = (item: any) => {
     setIsEditing(true);
-    setSizeCode(item.SizeCode != null ? String(item.SizeCode) : '');
-    setCategoryCode(item.CategoryCode != null ? String(item.CategoryCode) : '');
-    setSizeType(item.SizeType != null ? String(item.SizeType) : 'INCH');
-    setRemarks(item.Remarks != null ? String(item.Remarks) : '');
+    setSizeCode(item.SizeCode != null ? String(item.SizeCode).trim() : '');
+    setCategoryCode(item.CategoryCode != null ? String(item.CategoryCode).trim() : '');
+    setSizeType(item.SizeType != null ? String(item.SizeType).trim() : 'INCH');
+    setRemarks(item.Remarks != null ? String(item.Remarks).trim() : '');
     setIsModalVisible(true);
   };
 

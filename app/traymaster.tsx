@@ -256,11 +256,11 @@ export default function TrayMasterScreen() {
 
   const openEditModal = (item: any) => {
     setIsEditing(true);
-    setTrayID(item.TrayID);
-    setTrayName(item.TrayName || '');
-    setTrayGroup(item.TrayGroup || '');
-    setSalesManID(item.SalesManID || '');
-    setSalesManName(item.SalesManName || '');
+    setTrayID(String(item.TrayID || '').trim());
+    setTrayName(String(item.TrayName || '').trim());
+    setTrayGroup(String(item.TrayGroup || '').trim());
+    setSalesManID(String(item.SalesManID || '').trim());
+    setSalesManName(String(item.SalesManName || '').trim());
     setIsCustomerTray(item.IsCustomerTray === 'Y');
     setIsModalVisible(true);
   };

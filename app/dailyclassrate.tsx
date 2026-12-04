@@ -256,7 +256,7 @@ export default function DailyClassRateScreen() {
 
   const openEditModal = (item: any) => {
     setIsEditing(true);
-    setClassCode(item.ClassCode);
+    setClassCode(String(item.ClassCode || '').trim());
 
     const matchedClass = classes.find((c: any) => c.ClassCode === item.ClassCode);
     setClassName(matchedClass ? matchedClass.ClassName : (item.ClassName || ''));
@@ -531,7 +531,7 @@ export default function DailyClassRateScreen() {
                 <TouchableOpacity
                   style={{ padding: 16, borderBottomWidth: 1, borderBottomColor: borderColor, flexDirection: 'row' }}
                   onPress={() => {
-                    setClassCode(item.ClassCode);
+                    setClassCode(String(item.ClassCode || '').trim());
                     setClassName(item.ClassName);
                     setIsClassLookupVisible(false);
                     setClassSearch('');

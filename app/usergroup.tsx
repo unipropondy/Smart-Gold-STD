@@ -38,10 +38,23 @@ export default function UserGroupScreen() {
   // Modal State
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [deleteConfirmCode, setDeleteConfirmCode] = useState<string | null>(null);
 
   // Form State
   const [userGroupCode, setUserGroupCode] = useState('');
   const [userGroupName, setUserGroupName] = useState('');
+  const [toast, setToast] = useState<{ visible: boolean; message: string; type: 'success' | 'error' }>({
+    visible: false,
+    message: '',
+    type: 'success',
+  });
+
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ visible: true, message, type });
+    setTimeout(() => {
+      setToast(prev => ({ ...prev, visible: false }));
+    }, 3000);
+  };
 
   const headerBgColor = isDark ? '#2A2A2A' : '#F5F5F5';
 
@@ -69,7 +82,7 @@ export default function UserGroupScreen() {
 
   const handleSave = async () => {
     if (!userGroupCode.trim()) {
-      Alert.alert('Validation Error', 'User Group Code is required');
+      showToast('User Group Code is required', 'error');
       return;
     }
 
@@ -89,15 +102,15 @@ export default function UserGroupScreen() {
 
       const json = await response.json();
       if (json.success) {
-        Alert.alert('Success', `User Group ${isEditing ? 'updated' : 'added'} successfully`);
+        showToast(`User Group ${isEditing ? 'updated' : 'created'} successfully`, 'success');
         setIsModalVisible(false);
         fetchUserGroups();
       } else {
-        Alert.alert('Error', json.message || 'Failed to save');
+        showToast(json.message || 'Failed to save User Group', 'error');
       }
     } catch (error) {
       console.error('Save error:', error);
-      Alert.alert('Error', 'Failed to save user group');
+      showToast('Failed to save user group', 'error');
     } finally {
       setSaving(false);
     }
@@ -108,28 +121,19 @@ export default function UserGroupScreen() {
       const response = await fetch(`${API_URL}?id=${encodeURIComponent(codeToDelete)}`, { method: 'DELETE' });
       const json = await response.json();
       if (json.success) {
-        Alert.alert('Success', 'User Group deleted successfully');
+        showToast('User Group deleted successfully', 'success');
         fetchUserGroups();
       } else {
-        Alert.alert('Error', json.message || 'Failed to delete');
+        showToast(json.message || 'Failed to delete User Group', 'error');
       }
     } catch (error) {
       console.error('Delete error:', error);
-      Alert.alert('Error', 'Failed to delete user group');
+      showToast('Failed to delete user group', 'error');
     }
   };
 
   const handleDelete = (codeToDelete: string) => {
-    if (Platform.OS === 'web') {
-      if (window.confirm(`Are you sure you want to delete User Group ${codeToDelete}?`)) {
-        executeDelete(codeToDelete);
-      }
-    } else {
-      Alert.alert('Confirm Delete', `Are you sure you want to delete User Group ${codeToDelete}?`, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: () => executeDelete(codeToDelete) },
-      ]);
-    }
+    setDeleteConfirmCode(codeToDelete);
   };
 
   const openAddModal = () => {
@@ -141,8 +145,8 @@ export default function UserGroupScreen() {
 
   const openEditModal = (item: any) => {
     setIsEditing(true);
-    setUserGroupCode(item.UserGroupCode);
-    setUserGroupName(item.UserGroupName || '');
+    setUserGroupCode(String(item.UserGroupCode || '').trim());
+    setUserGroupName(String(item.UserGroupName || '').trim());
     setIsModalVisible(true);
   };
 
@@ -168,6 +172,27 @@ export default function UserGroupScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor }]} edges={['top']}>
       <Stack.Screen options={{ headerShown: false }} />
+      {toast.visible && (
+        <View
+          style={{
+            position: 'absolute',
+            top: 16,
+            alignSelf: 'center',
+            zIndex: 9999,
+            backgroundColor: toast.type === 'error' ? '#D32F2F' : '#2E7D32',
+            paddingHorizontal: 16,
+            paddingVertical: 10,
+            borderRadius: 8,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            elevation: 6,
+          }}
+        >
+          <Ionicons name={toast.type === 'error' ? 'alert-circle' : 'checkmark-circle'} size={16} color="#FFFFFF" />
+          <ThemedText style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600' }}>{toast.message}</ThemedText>
+        </View>
+      )}
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: borderColor }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -263,6 +288,48 @@ export default function UserGroupScreen() {
         </TouchableOpacity>
       </Modal>
 
+      {/* Delete Confirmation Modal */}
+      <Modal
+        visible={deleteConfirmCode !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDeleteConfirmCode(null)}
+      >
+        <TouchableOpacity
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center', padding: 16 }}
+          activeOpacity={1}
+          onPress={() => setDeleteConfirmCode(null)}
+        >
+          <TouchableWithoutFeedback>
+            <View style={{ width: '100%', maxWidth: 340, backgroundColor: cardColor, borderRadius: 10, padding: 18, borderWidth: 1, borderColor }}>
+              <ThemedText style={{ fontSize: 15, fontWeight: 'bold', color: textColor, marginBottom: 8 }}>
+                Confirm Delete
+              </ThemedText>
+              <ThemedText style={{ fontSize: 13, color: subtitleColor, marginBottom: 16 }}>
+                Are you sure you want to delete User Group {deleteConfirmCode}?
+              </ThemedText>
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+                <TouchableOpacity
+                  style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 6, borderWidth: 1, borderColor }}
+                  onPress={() => setDeleteConfirmCode(null)}
+                >
+                  <ThemedText style={{ color: textColor, fontWeight: '600', fontSize: 12 }}>Cancel</ThemedText>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 6, backgroundColor: '#D32F2F' }}
+                  onPress={() => {
+                    const code = deleteConfirmCode;
+                    setDeleteConfirmCode(null);
+                    if (code) executeDelete(code);
+                  }}
+                >
+                  <ThemedText style={{ color: '#FFFFFF', fontWeight: '600', fontSize: 12 }}>Delete</ThemedText>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </TouchableWithoutFeedback>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 }

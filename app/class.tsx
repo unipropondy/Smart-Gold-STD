@@ -185,14 +185,14 @@ export default function ClassScreen() {
 
   const openEditModal = (item: any) => {
     setIsEditing(true);
-    setCurrentClassCode(item.ClassCode);
-    setClassName(item.ClassName);
+    setCurrentClassCode(String(item.ClassCode || '').trim());
+    setClassName(String(item.ClassName || '').trim());
     setSalesType(item.SalesType || 'W');
     setPurchaseType(item.PurchaseType || 'W');
     setGoldLoss(item.GoldLoss === 'Y');
     setDisplayCost(item.DisplayCost === 'Y');
     setGoldBarCode(item.GoldBarCode === 'Y');
-    setRemarks(item.Remarks || '');
+    setRemarks(String(item.Remarks || '').trim());
     setRate(item.Rate ? item.Rate.toString() : '0');
     setMcDiscount(item.MCDiscount ? item.MCDiscount.toString() : '0');
     setModalVisible(true);

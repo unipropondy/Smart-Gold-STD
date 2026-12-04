@@ -164,7 +164,7 @@ export default function ReOrderLevelScreen() {
   const handleSizeCodeBlur = () => {
     const trimmed = (sizeCode || '').trim();
     if (trimmed && sizes.length > 0) {
-      const match = sizes.find((s: any) => (s.SizeCode || '').trim().toUpperCase() === trimmed.toUpperCase());
+      const match = sizes.find((s: any) => String(s.SizeCode ?? '').trim().toUpperCase() === trimmed.toUpperCase());
       if (!match) {
         showError('Invalid Size Code!');
         setSizeCode('');
@@ -175,7 +175,7 @@ export default function ReOrderLevelScreen() {
   const handleToSizeCodeBlur = () => {
     const trimmed = (toSizeCode || '').trim();
     if (trimmed && sizes.length > 0) {
-      const match = sizes.find((s: any) => (s.SizeCode || '').trim().toUpperCase() === trimmed.toUpperCase());
+      const match = sizes.find((s: any) => String(s.SizeCode ?? '').trim().toUpperCase() === trimmed.toUpperCase());
       if (!match) {
         showError('Invalid Size Code!');
         setToSizeCode('');
@@ -296,15 +296,15 @@ export default function ReOrderLevelScreen() {
       categoryCode: (item.CategoryCode || '').trim(),
       catalogueCode: (item.CatalogueCode || '').trim(),
     });
-    setLocationCode(item.LocationCode || '');
-    setCategoryCode(item.CategoryCode || '');
-    setCatalogueCode(item.CatalogueCode || '');
-    setWeight(item.Weight !== null ? String(item.Weight) : '');
-    setToWeight(item.ToWeight !== null ? String(item.ToWeight) : '');
-    setSizeCode(item.SizeCode || '');
-    setToSizeCode(item.ToSizeCode || '');
-    setReOrderLevel(item.ReOrderLevel !== null ? String(item.ReOrderLevel) : '');
-    setRemarks(item.Remarks || '');
+    setLocationCode(String(item.LocationCode || '').trim());
+    setCategoryCode(String(item.CategoryCode || '').trim());
+    setCatalogueCode(String(item.CatalogueCode || '').trim());
+    setWeight(item.Weight !== null ? String(item.Weight).trim() : '');
+    setToWeight(item.ToWeight !== null ? String(item.ToWeight).trim() : '');
+    setSizeCode(String(item.SizeCode || '').trim());
+    setToSizeCode(String(item.ToSizeCode || '').trim());
+    setReOrderLevel(item.ReOrderLevel !== null ? String(item.ReOrderLevel).trim() : '');
+    setRemarks(String(item.Remarks || '').trim());
     setIsModalVisible(true);
   };
 

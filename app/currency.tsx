@@ -202,10 +202,10 @@ export default function CurrencyScreen() {
 
   const openEditModal = (item: any) => {
     setIsEditing(true);
-    setCurrencyCode(item.CurrencyCode);
-    setCurrencyName(item.CurrencyName || '');
-    setCurrencyRate(item.CurrencyRate !== null ? String(item.CurrencyRate) : '');
-    setRemarks(item.Remarks || '');
+    setCurrencyCode(String(item.CurrencyCode || '').trim());
+    setCurrencyName(String(item.CurrencyName || '').trim());
+    setCurrencyRate(item.CurrencyRate !== null ? String(item.CurrencyRate).trim() : '');
+    setRemarks(String(item.Remarks || '').trim());
     setIsModalVisible(true);
   };
 

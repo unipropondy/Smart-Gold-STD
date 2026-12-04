@@ -242,11 +242,11 @@ export default function SalesmanScreen() {
 
   const openEditModal = (item: any) => {
     setIsEditing(true);
-    setSalesManCode(item.SalesManCode);
-    setSalesManName(item.SalesManName || '');
-    setPassword(item.Password || '');
-    setSalesManGroup(item.SalesManGroup || '');
-    setRemarks(item.Remarks || '');
+    setSalesManCode(String(item.SalesManCode || '').trim());
+    setSalesManName(String(item.SalesManName || '').trim());
+    setPassword(String(item.Password || '').trim());
+    setSalesManGroup(String(item.SalesManGroup || '').trim());
+    setRemarks(String(item.Remarks || '').trim());
     setSortOrder(item.SortOrder?.toString() || '0');
     setShowInReport(item.ShowInReport === 1 || item.ShowInReport === true);
     setAllowSalesReturn(item.AllowSalesReturn === 1 || item.AllowSalesReturn === true);

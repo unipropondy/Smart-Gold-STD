@@ -160,9 +160,9 @@ export default function SchemeMasterScreen() {
 
   const openEditModal = (item: any) => {
     setIsEditing(true);
-    setCode(item.Code);
-    setDescription(item.Description || '');
-    setRemarks(item.Remarks || '');
+    setCode(String(item.Code || '').trim());
+    setDescription(String(item.Description || '').trim());
+    setRemarks(String(item.Remarks || '').trim());
     setIsModalVisible(true);
   };
 

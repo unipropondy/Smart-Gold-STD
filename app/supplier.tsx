@@ -327,19 +327,19 @@ export default function SupplierScreen() {
 
   const selectSupplier = (item: any) => {
     setSupplierCode(item.SupplierCode);
-    setSupplierName(item.SupplierName || '');
-    setAddress1(item.Address1 || '');
-    setAddress2(item.Address2 || '');
-    setAddress3(item.Address3 || '');
-    setAddress4(item.Address4 || '');
-    setNricNo(item.NRICNo || '');
-    setRemarks(item.Remarks || '');
-    setEMail(item.eMail || '');
-    setUrl(item.Url || '');
-    setPhone1(item.Phone1 || '');
-    setPhone2(item.Phone2 || '');
-    setMobile(item.Mobile || '');
-    setFax(item.Fax || '');
+    setSupplierName(String(item.SupplierName || '').trim());
+    setAddress1(String(item.Address1 || '').trim());
+    setAddress2(String(item.Address2 || '').trim());
+    setAddress3(String(item.Address3 || '').trim());
+    setAddress4(String(item.Address4 || '').trim());
+    setNricNo(String(item.NRICNo || '').trim());
+    setRemarks(String(item.Remarks || '').trim());
+    setEMail(String(item.eMail || '').trim());
+    setUrl(String(item.Url || '').trim());
+    setPhone1(String(item.Phone1 || '').trim());
+    setPhone2(String(item.Phone2 || '').trim());
+    setMobile(String(item.Mobile || '').trim());
+    setFax(String(item.Fax || '').trim());
     const dbGender = item.Gender ? item.Gender.toUpperCase().trim() : '';
     setGender(dbGender === 'F' ? 'Female' : 'Male');
 
@@ -354,11 +354,11 @@ export default function SupplierScreen() {
     else if (dbGst === 'I') setGstType('Inclusive');
     else setGstType('Zero Rated');
 
-    setPassportNo(item.PassportNo || '');
+    setPassportNo(String(item.PassportNo || '').trim());
     setDob(item.DOB ? item.DOB.substring(0, 10) : '');
-    setGlAccount1(item.GLAccount1 || '');
-    setGlAccount2(item.GLAccount2 || '');
-    setTerms(item.Terms || '');
+    setGlAccount1(String(item.GLAccount1 || '').trim());
+    setGlAccount2(String(item.GLAccount2 || '').trim());
+    setTerms(String(item.Terms || '').trim());
     setIsEditing(true);
     setIsModalVisible(false);
     fetchPurchases(item.SupplierCode);
