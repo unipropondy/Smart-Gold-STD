@@ -3,7 +3,7 @@ import { ThemedText } from '@/components/themed-text';
 import { API_BASE_URL } from '@/constants/api';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -28,10 +28,56 @@ export default function CreditSalesPaymentScreen() {
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
+  const shortcutHandlersRef = useRef({
+    handleClearAll: () => {},
+    handleFetch: () => {},
+    handleUpdatePayment: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClearAll,
+      handleFetch: handleFetchInvoices,
+      handleUpdatePayment,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClearAll();
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!loading) shortcutHandlersRef.current.handleFetch();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!loading) shortcutHandlersRef.current.handleUpdatePayment();
+      } else if (e.key === 'Escape') {
+        setIsCustomerModalVisible(false);
+        setIsPaymodePickerVisible(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [loading]);
+
   // Top Filter States
   const [paymentNo, setPaymentNo] = useState('');
   const [paymentDate, setPaymentDate] = useState('');
   const [customerCode, setCustomerCode] = useState('');
+  const customerCodeRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      customerCodeRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
   const [customerName, setCustomerName] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -392,7 +438,7 @@ export default function CreditSalesPaymentScreen() {
             disabled={loading}
           >
             <Ionicons name="refresh-outline" size={14} color="#5C4A28" />
-            <ThemedText style={styles.clearBtnText}>Clear</ThemedText>
+            <ThemedText style={styles.clearBtnText}>Clear (F2)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -406,7 +452,7 @@ export default function CreditSalesPaymentScreen() {
             ) : (
               <>
                 <Ionicons name="checkmark-done-outline" size={14} color="#9E6D08" />
-                <ThemedText style={styles.saveBtnText}>Update</ThemedText>
+                <ThemedText style={styles.saveBtnText}>Update (F4)</ThemedText>
               </>
             )}
           </TouchableOpacity>
@@ -595,7 +641,7 @@ export default function CreditSalesPaymentScreen() {
                       activeOpacity={0.8}
                     >
                       <Ionicons name="search" size={15} color="#9E6D08" style={{ marginRight: 6 }} />
-                      <ThemedText style={styles.fetchGoldBtnText}>Fetch Invoices</ThemedText>
+                      <ThemedText style={styles.fetchGoldBtnText}>Fetch Invoices (F3)</ThemedText>
                     </TouchableOpacity>
                   </View>
                 </View>

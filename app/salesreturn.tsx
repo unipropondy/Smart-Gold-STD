@@ -5,7 +5,7 @@ import { API_BASE_URL } from '@/constants/api';
 import { getStandardReportCss, renderStandardReportFooter, renderStandardReportHeader } from '@/utils/standardPrintReport';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -26,8 +26,53 @@ export default function SalesReturnScreen() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const shortcutHandlersRef = useRef({
+    clearForm: () => {},
+    handleSave: () => {},
+    openReprint: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      clearForm,
+      handleSave,
+      openReprint: () => setReprintModalVisible(true),
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.clearForm();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!saving) shortcutHandlersRef.current.handleSave();
+      } else if (e.key === 'F5') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.openReprint();
+      } else if (e.key === 'Escape') {
+        setReprintModalVisible(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [saving]);
+
   // Bill & Header State
   const [billNo, setBillNo] = useState('');
+  const billNoRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      billNoRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
   const [salesMan, setSalesMan] = useState('');
   const [billDate, setBillDate] = useState({ DD: '', MM: '', YYYY: '' });
   const [returnDate, setReturnDate] = useState({
@@ -1364,26 +1409,26 @@ export default function SalesReturnScreen() {
 
         <View style={styles.headerRight}>
           <TouchableOpacity
-            style={[styles.actionBtn, styles.clearBtn]}
+            style={[styles.actionBtn, styles.clearBtn, { width: 'auto', paddingHorizontal: 12 }]}
             onPress={() => setReprintModalVisible(true)}
             activeOpacity={0.8}
           >
             <Ionicons name="print-outline" size={14} color="#5C4A28" />
-            <ThemedText style={styles.clearBtnText}>Reprint</ThemedText>
+            <ThemedText style={styles.clearBtnText} numberOfLines={1}>Reprint (F5)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionBtn, styles.clearBtn]}
+            style={[styles.actionBtn, styles.clearBtn, { width: 'auto', paddingHorizontal: 12 }]}
             onPress={clearForm}
             activeOpacity={0.8}
             disabled={saving}
           >
             <Ionicons name="refresh-outline" size={14} color="#5C4A28" />
-            <ThemedText style={styles.clearBtnText}>Clear</ThemedText>
+            <ThemedText style={styles.clearBtnText} numberOfLines={1}>Clear (F2)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionBtn, styles.saveBtn]}
+            style={[styles.actionBtn, styles.saveBtn, { width: 'auto', paddingHorizontal: 12 }]}
             onPress={handleSave}
             activeOpacity={0.8}
             disabled={saving}
@@ -1393,7 +1438,7 @@ export default function SalesReturnScreen() {
             ) : (
               <>
                 <Ionicons name="checkmark-done-outline" size={14} color="#9E6D08" />
-                <ThemedText style={styles.saveBtnText}>Save</ThemedText>
+                <ThemedText style={styles.saveBtnText} numberOfLines={1}>Save (F4)</ThemedText>
               </>
             )}
           </TouchableOpacity>

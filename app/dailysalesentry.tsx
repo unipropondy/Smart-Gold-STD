@@ -2,7 +2,7 @@ import { ThemedText } from '@/components/themed-text';
 import { API_BASE_URL } from '@/constants/api';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -30,6 +30,14 @@ export default function DailySalesEntryScreen() {
   // Form Fields State
   const [invoiceDate, setInvoiceDate] = useState('');
   const [cash, setCash] = useState('');
+  const cashRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      cashRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
   const [nets, setNets] = useState('');
   const [visa, setVisa] = useState('');
   const [master, setMaster] = useState('');
@@ -46,6 +54,43 @@ export default function DailySalesEntryScreen() {
 
   // Date Picker Modal State
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+
+  const shortcutHandlersRef = useRef({
+    handleClear: () => {},
+    handleSave: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClear: subClearMe,
+      handleSave,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F6') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClear();
+      } else if (e.key === 'F7') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!loading) shortcutHandlersRef.current.handleSave();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (isCalendarOpen) {
+          setIsCalendarOpen(false);
+        } else {
+          router.back();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [loading, isCalendarOpen]);
   const [calendarMonth, setCalendarMonth] = useState(new Date().getMonth());
   const [calendarYear, setCalendarYear] = useState(new Date().getFullYear());
 
@@ -316,12 +361,12 @@ export default function DailySalesEntryScreen() {
             disabled={loading}
           >
             <Ionicons name="refresh-outline" size={14} color="#5C4A28" />
-            <ThemedText style={styles.clearBtnText}>Clear</ThemedText>
+            <ThemedText style={styles.clearBtnText} numberOfLines={1}>Clear (F6)</ThemedText>
           </TouchableOpacity>
 
           {/* Save Button */}
           <TouchableOpacity
-            style={[styles.actionBtn, styles.saveBtn]}
+            style={[styles.actionBtn, styles.saveBtn, { width: 'auto', paddingHorizontal: 12 }]}
             onPress={handleSave}
             activeOpacity={0.8}
             disabled={loading}
@@ -331,7 +376,7 @@ export default function DailySalesEntryScreen() {
             ) : (
               <>
                 <Ionicons name="checkmark-done-outline" size={14} color="#9E6D08" />
-                <ThemedText style={styles.saveBtnText}>Save</ThemedText>
+                <ThemedText style={styles.saveBtnText} numberOfLines={1}>Save (F7)</ThemedText>
               </>
             )}
           </TouchableOpacity>

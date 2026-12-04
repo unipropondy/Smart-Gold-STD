@@ -6,7 +6,7 @@ import { getStandardReportCss, renderStandardReportFooter, renderStandardReportH
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -109,6 +109,14 @@ export default function PurchaseReturnScreen() {
 
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
+  const supplierCodeRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      supplierCodeRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // Confirmation Modal State (for duplicate items)
@@ -1144,6 +1152,43 @@ export default function PurchaseReturnScreen() {
     </TouchableOpacity>
   );
 
+  const shortcutHandlersRef = useRef({
+    handleClearAll: () => {},
+    handleSave: () => {},
+    subPrintPurchaseReturn: (_no: string) => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClearAll,
+      handleSave,
+      subPrintPurchaseReturn,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClearAll();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!saving) shortcutHandlersRef.current.handleSave();
+      } else if (e.key === 'F5') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (refNo) shortcutHandlersRef.current.subPrintPurchaseReturn(refNo);
+      } else if (e.key === 'Escape') {
+        setLovVisible(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [saving, refNo]);
+
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -1159,7 +1204,7 @@ export default function PurchaseReturnScreen() {
 
         <View style={styles.headerActions}>
           <TouchableOpacity style={styles.clearBtn} onPress={handleClearAll}>
-            <ThemedText style={styles.clearBtnText}>Clear</ThemedText>
+            <ThemedText style={styles.clearBtnText}>Clear (F2)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -1167,16 +1212,16 @@ export default function PurchaseReturnScreen() {
             onPress={handleSave}
             disabled={saving}
           >
-            <ThemedText style={styles.saveBtnText}>{saving ? 'Saving...' : 'Save'}</ThemedText>
+            <ThemedText style={styles.saveBtnText}>{saving ? 'Saving...' : 'Save (F4)'}</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.printBtn, !refNo && { opacity: 0.5 }]}
+            style={[styles.printBtn, { width: 'auto', paddingHorizontal: 12 }, !refNo && { opacity: 0.5 }]}
             onPress={() => subPrintPurchaseReturn(refNo)}
             disabled={!refNo}
           >
             <Ionicons name="print-outline" size={14} color="#5C4A28" />
-            <ThemedText style={styles.printBtnText}>Print</ThemedText>
+            <ThemedText style={styles.printBtnText} numberOfLines={1}>Print (F5)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity

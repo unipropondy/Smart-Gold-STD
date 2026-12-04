@@ -185,6 +185,33 @@ export default function PurchaseScreen() {
   const [toast, setToast] = useState({ visible: false, message: '', type: 'success' });
   const toastTimeoutRef = useRef<any>(null);
 
+  // Input Refs for Enter Key Navigation & Validation Focus
+  const invoiceNoRef = useRef<TextInput>(null);
+  const supplierCodeRef = useRef<TextInput>(null);
+  const currencyRef = useRef<TextInput>(null);
+  const rateRef = useRef<TextInput>(null);
+  const catalogueCodeRef = useRef<TextInput>(null);
+  const weightRef = useRef<TextInput>(null);
+  const goldLossRef = useRef<TextInput>(null);
+  const costPerGramRef = useRef<TextInput>(null);
+  const pmcRef = useRef<TextInput>(null);
+  const smcRef = useRef<TextInput>(null);
+  const pcsRef = useRef<TextInput>(null);
+
+  const focusField = (ref: React.RefObject<TextInput | null>) => {
+    setTimeout(() => {
+      ref.current?.focus();
+    }, 30);
+  };
+
+  // Focus first mandatory field (Invoice No) when Purchase screen opens
+  useEffect(() => {
+    const t = setTimeout(() => {
+      invoiceNoRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
+
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
     if (toastTimeoutRef.current) {
       clearTimeout(toastTimeoutRef.current);
@@ -1027,32 +1054,38 @@ export default function PurchaseScreen() {
     const weightVal = parseFloat(currentDetail.Weight) || 0;
     if (isAutoManual && weightVal <= 0) {
       showToast("Invalid weight!", "error");
+      focusField(weightInputRef);
       return false;
     }
     if (currentDetail.PurchaseType === 'P' || currentDetail.PurchaseType === 'B' || salesPCS) {
       if (weightVal < 0) {
         showToast("Invalid weight!", "error");
+        focusField(weightInputRef);
         return false;
       }
     } else {
       if (weightVal <= 0) {
         showToast("Invalid weight!", "error");
+        focusField(weightInputRef);
         return false;
       }
     }
     const costPerGramVal = parseFloat(currentDetail.CostPerGram) || 0;
     if (currentDetail.PurchaseType !== 'P' && costPerGramVal <= 0) {
       showToast("Invalid cost per gram!", "error");
+      focusField(costPerGramRef);
       return false;
     }
     const pcsVal = parseInt(currentDetail.PCS, 10) || 0;
     if (pcsVal < 1) {
       showToast("Invalid pcs!", "error");
+      focusField(pcsRef);
       return false;
     }
     const stoneWeightVal = parseFloat(currentDetail.StoneWeight) || 0;
     if (stoneWeightVal > 0 && weightVal > 0 && stoneWeightVal >= weightVal) {
       showToast("Stone weight cannot exceed total weight!", "error");
+      focusField(weightInputRef);
       return false;
     }
 
@@ -1060,11 +1093,13 @@ export default function PurchaseScreen() {
     const pmcVal = parseFloat(currentDetail.PMC);
     if (currentDetail.PMC !== '' && currentDetail.PMC !== undefined && !isNaN(pmcVal) && pmcVal < 0) {
       showToast("Invalid Purchase MC!", "error");
+      focusField(pmcRef);
       return false;
     }
     const smcVal = parseFloat(currentDetail.SMC);
     if (currentDetail.SMC !== '' && currentDetail.SMC !== undefined && !isNaN(smcVal) && smcVal < 0) {
       showToast("Invalid Sales MC!", "error");
+      focusField(smcRef);
       return false;
     }
 
@@ -1389,26 +1424,75 @@ export default function PurchaseScreen() {
     setSalesPCS(false);
   };
 
+  // Global Purchase Keyboard Shortcuts (Web): F2=Clear, F4=Save, F10=Auto/Manual, Escape=Close Modal
+  const shortcutHandlersRef = useRef({
+    clearCurrentDetail: () => {},
+    savePurchase: () => {},
+    toggleAutoManual: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      clearCurrentDetail: () => {
+        setSelectedIndex(null);
+        clearCurrentDetail();
+      },
+      savePurchase,
+      toggleAutoManual: () => setIsAutoManual(prev => !prev),
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.clearCurrentDetail();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!loading) shortcutHandlersRef.current.savePurchase();
+      } else if (e.key === 'F10') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.toggleAutoManual();
+      } else if (e.key === 'Escape') {
+        setAddlDescModalVisible(false);
+        setImageModalVisible(false);
+        setScaleConfigModal(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [loading]);
+
   // ================= SAVE PURCHASE =================
   const savePurchase = async () => {
     if (!headerState.InvoiceNo?.trim()) {
       showToast("Invoice No is required", "error");
+      focusField(invoiceNoRef);
       return;
     }
 
     if (!headerState.SupplierCode?.trim()) {
       showToast("Enter supplier code.", "error");
+      focusField(supplierCodeRef);
       return;
     }
 
     if (!headerState.Currency?.trim()) {
       showToast("Enter currency code.", "error");
+      focusField(currencyRef);
       return;
     }
 
     const rateVal = parseFloat(headerState.Rate) || 0;
     if (rateVal <= 0) {
       showToast("Enter currency rate.", "error");
+      focusField(rateRef);
       return;
     }
 
@@ -1722,6 +1806,7 @@ export default function PurchaseScreen() {
 
                   <ThemedText style={[styles.labelRight, { width: 84 }]}>Invoice No</ThemedText>
                   <TextInput
+                    ref={invoiceNoRef}
                     style={[
                       styles.input,
                       { flex: 1, minWidth: 120 },
@@ -1729,6 +1814,8 @@ export default function PurchaseScreen() {
                     ]}
                     value={headerState.InvoiceNo}
                     onChangeText={(t) => updateHeader('InvoiceNo', t)}
+                    onSubmitEditing={() => focusField(supplierCodeRef)}
+                    returnKeyType="next"
                     editable={!isFormLocked && !headerState.JobSheetNo}
                   />
 
@@ -1751,6 +1838,7 @@ export default function PurchaseScreen() {
                   <ThemedText style={styles.label}>Supplier Code</ThemedText>
                   <View style={{ width: 140, flexDirection: 'row' }}>
                     <TextInput
+                      ref={supplierCodeRef}
                       style={[
                         styles.input,
                         { width: 106, borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRightWidth: 0 },
@@ -1758,6 +1846,8 @@ export default function PurchaseScreen() {
                       ]}
                       value={headerState.SupplierCode}
                       onChangeText={(t) => updateHeader('SupplierCode', t)}
+                      onSubmitEditing={() => focusField(catalogueCodeRef)}
+                      returnKeyType="next"
                       onBlur={async () => {
                         const sCode = (headerState.SupplierCode || '').trim();
                         if (!sCode) {
@@ -2375,6 +2465,7 @@ export default function PurchaseScreen() {
                   </View>
                   <View style={{ width: 80, borderWidth: 1, borderColor: '#D8CDBA', borderTopWidth: 0, borderLeftWidth: 0, backgroundColor: '#FFFFFF', height: 23 }}>
                     <TextInput
+                      ref={goldLossRef}
                       style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#3B2D17', textAlign: 'right' }}
                       value={currentDetail.GoldLoss}
                       onChangeText={(t) => updateDetail('GoldLoss', t)}
@@ -2387,6 +2478,7 @@ export default function PurchaseScreen() {
                   </View>
                   <View style={{ width: 100, borderWidth: 1, borderColor: '#D8CDBA', borderTopWidth: 0, borderLeftWidth: 0, backgroundColor: '#FFFFFF', height: 23 }}>
                     <TextInput
+                      ref={goldLossRef}
                       style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#3B2D17', textAlign: 'right' }}
                       value={currentDetail.CostPerGram}
                       onChangeText={(t) => updateDetail('CostPerGram', t)}
@@ -2399,6 +2491,7 @@ export default function PurchaseScreen() {
                   </View>
                   <View style={{ width: 90, borderWidth: 1, borderColor: '#D8CDBA', borderTopWidth: 0, borderLeftWidth: 0, backgroundColor: '#FFFFFF', height: 23 }}>
                     <TextInput
+                      ref={goldLossRef}
                       style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#3B2D17', textAlign: 'right' }}
                       value={currentDetail.PMC}
                       onChangeText={(t) => updateDetail('PMC', t)}
@@ -2447,6 +2540,7 @@ export default function PurchaseScreen() {
                   </View>
                   <View style={{ width: 60, borderWidth: 1, borderColor: '#D8CDBA', borderTopWidth: 0, borderLeftWidth: 0, backgroundColor: '#FFFFFF', height: 23 }}>
                     <TextInput
+                      ref={goldLossRef}
                       style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#3B2D17', textAlign: 'right' }}
                       value={currentDetail.PCS}
                       onChangeText={(t) => updateDetail('PCS', t)}
@@ -2488,6 +2582,7 @@ export default function PurchaseScreen() {
                   </View>
                   <View style={{ width: 120, borderWidth: 1, borderColor: '#D8CDBA', borderTopWidth: 0, borderLeftWidth: 0, backgroundColor: '#FFFFFF', height: 23 }}>
                     <TextInput
+                      ref={goldLossRef}
                       style={{ flex: 1, paddingHorizontal: 4, paddingVertical: 1, fontSize: 10.5, color: '#3B2D17', textAlign: 'right' }}
                       value={currentDetail.StoneWeight}
                       onChangeText={(t) => updateDetail('StoneWeight', t)}
@@ -2666,7 +2761,7 @@ export default function PurchaseScreen() {
                   }}
                   disabled={isFormLocked}
                 >
-                  <ThemedText style={{ color: textColor, fontWeight: 'bold', fontSize: 11, textAlign: 'center' }}>Clear</ThemedText>
+                  <ThemedText style={{ color: textColor, fontWeight: 'bold', fontSize: 11, textAlign: 'center' }}>Clear (F2)</ThemedText>
                 </TouchableOpacity>
               </View>
             </View>

@@ -3,7 +3,7 @@ import { API_BASE_URL } from '@/constants/api';
 import { getStandardReportCss, renderStandardReportFooter, renderStandardReportHeader } from '@/utils/standardPrintReport';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -42,6 +42,47 @@ export default function SalesOrderScreen() {
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const supplierCodeRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      supplierCodeRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
+
+  const shortcutHandlersRef = useRef({
+    handleNew: () => {},
+    handleSave: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleNew,
+      handleSave,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F6') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleNew();
+      } else if (e.key === 'F7') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!saving) shortcutHandlersRef.current.handleSave();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        router.back();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [saving]);
 
   // Header State
   const [soNo, setSoNo] = useState('');
@@ -1083,7 +1124,7 @@ export default function SalesOrderScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.headerBtnSecondary} onPress={handleNew}>
-            <ThemedText style={styles.headerBtnSecondaryText}>New</ThemedText>
+            <ThemedText style={styles.headerBtnSecondaryText}>New (F6)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -1094,7 +1135,7 @@ export default function SalesOrderScreen() {
             {saving ? (
               <ActivityIndicator size="small" color="#9E6D08" />
             ) : (
-              <ThemedText style={styles.headerBtnPrimaryText}>Save</ThemedText>
+              <ThemedText style={styles.headerBtnPrimaryText}>Save (F7)</ThemedText>
             )}
           </TouchableOpacity>
 

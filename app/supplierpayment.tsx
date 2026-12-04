@@ -6,7 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { API_BASE_URL } from '@/constants/api';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -33,7 +33,56 @@ export default function SupplierPaymentScreen() {
   const [paymentNo, setPaymentNo] = useState('');
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
 
+  const shortcutHandlersRef = useRef({
+    handleClearAll: () => {},
+    handleFetch: () => {},
+    handleUpdate: () => {},
+    handleReprint: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClearAll,
+      handleFetch,
+      handleUpdate,
+      handleReprint,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClearAll();
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleFetch();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleUpdate();
+      } else if (e.key === 'F5') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleReprint();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, []);
+
   const [supplierCode, setSupplierCode] = useState('');
+  const supplierCodeRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      supplierCodeRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
   const [supplierName, setSupplierName] = useState('');
   const [headInvoiceNo, setHeadInvoiceNo] = useState('');
 
@@ -481,12 +530,12 @@ export default function SupplierPaymentScreen() {
         <View style={styles.headerActions}>
           <TouchableOpacity style={styles.headerBtnSecondary} onPress={handleReprint}>
             <Ionicons name="print-outline" size={14} color="#5C4A28" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.headerBtnSecondaryText}>RePrint</ThemedText>
+            <ThemedText style={styles.headerBtnSecondaryText}>RePrint (F5)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.headerBtnSecondary} onPress={handleClearAll}>
             <Ionicons name="refresh-outline" size={14} color="#5C4A28" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.headerBtnSecondaryText}>Clear</ThemedText>
+            <ThemedText style={styles.headerBtnSecondaryText}>Clear (F2)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -499,7 +548,7 @@ export default function SupplierPaymentScreen() {
             ) : (
               <>
                 <Ionicons name="checkmark-circle-outline" size={14} color="#9E6D08" style={{ marginRight: 4 }} />
-                <ThemedText style={styles.headerBtnPrimaryText}>Update</ThemedText>
+                <ThemedText style={styles.headerBtnPrimaryText}>Update (F4)</ThemedText>
               </>
             )}
           </TouchableOpacity>
@@ -521,7 +570,7 @@ export default function SupplierPaymentScreen() {
 
             <TouchableOpacity style={styles.fetchBtn} onPress={handleFetch} disabled={loading}>
               <Ionicons name="search" size={13} color="#9E6D08" style={{ marginRight: 4 }} />
-              <ThemedText style={styles.fetchBtnText}>{loading ? 'Fetching...' : 'Fetch'}</ThemedText>
+              <ThemedText style={styles.fetchBtnText}>{loading ? 'Fetching...' : 'Fetch (F3)'}</ThemedText>
             </TouchableOpacity>
           </View>
 

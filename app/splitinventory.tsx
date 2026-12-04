@@ -4,7 +4,7 @@ import { useThemeContext } from '@/contexts/ThemeContext';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -40,6 +40,49 @@ export default function SplitInventoryScreen() {
   const [smc, setSmc] = useState('');
   const [stoneWeight, setStoneWeight] = useState('');
   const [stoneSplitWeight, setStoneSplitWeight] = useState('');
+
+  const inventoryCodeRef = useRef<TextInput>(null);
+  const splitWeightRef = useRef<TextInput>(null);
+  const stoneSplitWeightRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      inventoryCodeRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
+
+  const shortcutHandlersRef = useRef({
+    handleClearAll: () => {},
+    handleUpdateSave: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClearAll,
+      handleUpdateSave,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClearAll();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!loading) shortcutHandlersRef.current.handleUpdateSave();
+      } else if (e.key === 'Escape') {
+        setLovVisible(false);
+        setAddlModalVisible(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [loading]);
 
   // Item details for original item retrieved
   const [originalDetails, setOriginalDetails] = useState<any>(null);
@@ -636,11 +679,11 @@ export default function SplitInventoryScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <TouchableOpacity style={styles.clearBtn} onPress={handleClearAll}>
             <Ionicons name="refresh-outline" size={14} color="#5C4A28" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.clearBtnText}>Clear</ThemedText>
+            <ThemedText style={styles.clearBtnText}>Clear (F2)</ThemedText>
           </TouchableOpacity>
           <TouchableOpacity style={styles.updateBtn} onPress={handleUpdateSave}>
             <Ionicons name="save-outline" size={14} color="#9E6D08" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.updateBtnText}>Update</ThemedText>
+            <ThemedText style={styles.updateBtnText}>Update (F4)</ThemedText>
           </TouchableOpacity>
         </View>
       </View>

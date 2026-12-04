@@ -65,6 +65,15 @@ export default function JobSheetCostingScreen() {
 
   // Refs for auto-focusing
   const newCostRef = useRef<TextInput>(null);
+  const goldValueRef = useRef<TextInput>(null);
+  const cashValueRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      jobSheetNoRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
   const jobSheetNoRef = useRef<TextInput>(null);
 
   // Fetch LOV Data
@@ -243,8 +252,8 @@ export default function JobSheetCostingScreen() {
           }
         }
       };
-      window.addEventListener('keydown', handleKeyDown);
-      return () => window.removeEventListener('keydown', handleKeyDown);
+      window.addEventListener('keydown', handleKeyDown, true);
+      return () => window.removeEventListener('keydown', handleKeyDown, true);
     }
   }, [jobSheetNo, jobClass, oldCost, newCost, goldValue, cashValue, isLOVVisible]);
 
@@ -289,7 +298,7 @@ export default function JobSheetCostingScreen() {
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <TouchableOpacity style={styles.topActionBtn} onPress={() => handleClear(true)}>
-            <ThemedText style={{ color: '#5C4A28', fontSize: 12, fontWeight: 'bold' }}>Clear</ThemedText>
+            <ThemedText style={{ color: '#5C4A28', fontSize: 12, fontWeight: 'bold' }}>Clear (F6)</ThemedText>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.topActionBtn, { backgroundColor: '#F9F2E2', borderColor: '#B8903B' }]}
@@ -297,7 +306,7 @@ export default function JobSheetCostingScreen() {
             disabled={saving}
           >
             <ThemedText style={{ color: '#9E6D08', fontSize: 12, fontWeight: 'bold' }}>
-              {saving ? "Saving..." : "Save"}
+              {saving ? "Saving..." : "Save (F7)"}
             </ThemedText>
           </TouchableOpacity>
         </View>
@@ -435,6 +444,8 @@ export default function JobSheetCostingScreen() {
                 style={[styles.input, { flex: 1, textAlign: 'right' }]}
                 value={newCost}
                 onChangeText={setNewCost}
+                onSubmitEditing={() => goldValueRef.current?.focus()}
+                returnKeyType="next"
                 keyboardType="numeric"
                 placeholder="0.00"
               />
@@ -449,9 +460,12 @@ export default function JobSheetCostingScreen() {
             <View style={styles.inputGroup}>
               <ThemedText style={styles.label}>Gold Value</ThemedText>
               <TextInput
+                ref={goldValueRef}
                 style={[styles.input, { flex: 1, textAlign: 'right' }]}
                 value={goldValue}
                 onChangeText={setGoldValue}
+                onSubmitEditing={() => cashValueRef.current?.focus()}
+                returnKeyType="next"
                 keyboardType="numeric"
                 placeholder="0.00"
               />
@@ -461,9 +475,12 @@ export default function JobSheetCostingScreen() {
             <View style={styles.inputGroup}>
               <ThemedText style={styles.label}>Cash Value</ThemedText>
               <TextInput
+                ref={cashValueRef}
                 style={[styles.input, { flex: 1, textAlign: 'right' }]}
                 value={cashValue}
                 onChangeText={setCashValue}
+                onSubmitEditing={handleSave}
+                returnKeyType="done"
                 keyboardType="numeric"
                 placeholder="0.00"
               />

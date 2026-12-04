@@ -4,7 +4,7 @@ import { useThemeContext } from '@/contexts/ThemeContext';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -34,6 +34,45 @@ export default function InventorySearchScreen() {
   const [fromWeight, setFromWeight] = useState('');
   const [toWeight, setToWeight] = useState('');
   const [inventoryCode, setInventoryCode] = useState('');
+
+  const categoryRef = useRef<TextInput>(null);
+  const catalogueRef = useRef<TextInput>(null);
+  const fromWeightRef = useRef<TextInput>(null);
+  const toWeightRef = useRef<TextInput>(null);
+  const inventoryCodeRef = useRef<TextInput>(null);
+
+  const shortcutHandlersRef = useRef({
+    handleClear: () => {},
+    fetchInventoryList: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClear,
+      fetchInventoryList,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClear();
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.fetchInventoryList();
+      } else if (e.key === 'Escape') {
+        setIsLOVVisible(false);
+        setIsSplitMergeModalVisible(false);
+        setIsAddlModalVisible(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, []);
 
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -321,7 +360,7 @@ export default function InventorySearchScreen() {
 
           <TouchableOpacity style={styles.clearBtn} onPress={handleClear}>
             <Ionicons name="refresh-outline" size={14} color="#5C4A28" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.clearBtnText}>Clear</ThemedText>
+            <ThemedText style={styles.clearBtnText}>Clear (F2)</ThemedText>
           </TouchableOpacity>
           <TouchableOpacity style={styles.searchBtn} onPress={fetchInventoryList}>
             {loading ? (
@@ -329,7 +368,7 @@ export default function InventorySearchScreen() {
             ) : (
               <Ionicons name="search" size={14} color="#9E6D08" style={{ marginRight: 4 }} />
             )}
-            <ThemedText style={styles.searchBtnText}>Fetch</ThemedText>
+            <ThemedText style={styles.searchBtnText}>Fetch (F3)</ThemedText>
           </TouchableOpacity>
         </View>
       </View>
@@ -369,9 +408,12 @@ export default function InventorySearchScreen() {
                 <ThemedText style={styles.label}>Catalogue</ThemedText>
                 <View style={styles.inputWithBtn}>
                   <TextInput
+                    ref={catalogueRef}
                     style={[styles.input, { width: 115, borderTopRightRadius: 0, borderBottomRightRadius: 0 }]}
                     value={catalogue}
                     onChangeText={setCatalogue}
+                    onSubmitEditing={() => fromWeightRef.current?.focus()}
+                    returnKeyType="next"
                     autoCapitalize="characters"
                     placeholder="All"
                     placeholderTextColor="#A89E8D"
@@ -386,9 +428,12 @@ export default function InventorySearchScreen() {
               <View style={styles.fieldGroup}>
                 <ThemedText style={styles.label}>From Weight</ThemedText>
                 <TextInput
+                  ref={fromWeightRef}
                   style={[styles.input, { width: 75, textAlign: 'right' }]}
                   value={fromWeight}
-                  onChangeText={setFromWeight}
+                  onChangeText={(t) => setFromWeight(t.replace(/[^0-9.]/g, ''))}
+                  onSubmitEditing={() => toWeightRef.current?.focus()}
+                  returnKeyType="next"
                   keyboardType="numeric"
                   placeholder="0.00"
                   placeholderTextColor="#A89E8D"
@@ -399,9 +444,12 @@ export default function InventorySearchScreen() {
               <View style={styles.fieldGroup}>
                 <ThemedText style={styles.label}>To Weight</ThemedText>
                 <TextInput
+                  ref={toWeightRef}
                   style={[styles.input, { width: 75, textAlign: 'right' }]}
                   value={toWeight}
-                  onChangeText={setToWeight}
+                  onChangeText={(t) => setToWeight(t.replace(/[^0-9.]/g, ''))}
+                  onSubmitEditing={() => inventoryCodeRef.current?.focus()}
+                  returnKeyType="next"
                   keyboardType="numeric"
                   placeholder="0.00"
                   placeholderTextColor="#A89E8D"
@@ -412,9 +460,12 @@ export default function InventorySearchScreen() {
               <View style={styles.fieldGroup}>
                 <ThemedText style={styles.label}>Inventory Code</ThemedText>
                 <TextInput
+                  ref={inventoryCodeRef}
                   style={[styles.input, { width: 125 }]}
                   value={inventoryCode}
                   onChangeText={setInventoryCode}
+                  onSubmitEditing={fetchInventoryList}
+                  returnKeyType="search"
                   autoCapitalize="characters"
                   placeholder="Scan / Type"
                   placeholderTextColor="#A89E8D"

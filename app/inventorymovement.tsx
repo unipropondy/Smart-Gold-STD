@@ -4,7 +4,7 @@ import { useThemeColors } from '@/hooks/useThemeColors';
 import { useThemeContext } from '@/contexts/ThemeContext';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -27,6 +27,43 @@ export default function InventoryMovementScreen() {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [toastMsg, setToastMsg] = useState({ title: '', message: '', visible: false });
+  const inventoryCodeRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      inventoryCodeRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
+
+  const shortcutHandlersRef = useRef({
+    handleClear: () => {},
+    fetchMovementDetails: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClear,
+      fetchMovementDetails,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClear();
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.fetchMovementDetails();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, []);
 
   const showToast = (title: string, message: string) => {
     setToastMsg({ title, message, visible: true });
@@ -46,6 +83,7 @@ export default function InventoryMovementScreen() {
   const fetchMovementDetails = async () => {
     if (!inventoryCode.trim()) {
       showAlert('Validation Error', 'Please enter the Inventory Code');
+      inventoryCodeRef.current?.focus();
       return;
     }
 
@@ -176,11 +214,11 @@ export default function InventoryMovementScreen() {
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           <TouchableOpacity style={styles.clearBtn} onPress={handleClear}>
             <Ionicons name="refresh-outline" size={14} color="#5C4A28" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.clearBtnText}>Clear</ThemedText>
+            <ThemedText style={styles.clearBtnText}>Clear (F2)</ThemedText>
           </TouchableOpacity>
           <TouchableOpacity style={styles.fetchBtn} onPress={fetchMovementDetails}>
             <Ionicons name="search" size={14} color="#9E6D08" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.fetchBtnText}>Fetch</ThemedText>
+            <ThemedText style={styles.fetchBtnText}>Fetch (F3)</ThemedText>
           </TouchableOpacity>
         </View>
       </View>

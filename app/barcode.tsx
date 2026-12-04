@@ -97,8 +97,8 @@ export default function BarcodeScreen() {
         }
       };
 
-      window.addEventListener('keydown', handleKeyDown);
-      return () => window.removeEventListener('keydown', handleKeyDown);
+      window.addEventListener('keydown', handleKeyDown, true);
+      return () => window.removeEventListener('keydown', handleKeyDown, true);
     }
   }, []);
 
@@ -337,8 +337,8 @@ export default function BarcodeScreen() {
           }
         }
       };
-      window.addEventListener('keydown', handleKeyDown);
-      return () => window.removeEventListener('keydown', handleKeyDown);
+      window.addEventListener('keydown', handleKeyDown, true);
+      return () => window.removeEventListener('keydown', handleKeyDown, true);
     }
   }, [
     inventoryCode,
@@ -440,7 +440,7 @@ export default function BarcodeScreen() {
         </View>
         <View style={styles.toolbarBtns}>
           <TouchableOpacity style={styles.headerBtnSecondary} onPress={() => handleClear(true)}>
-            <ThemedText style={styles.headerBtnSecondaryText}>Clear</ThemedText>
+            <ThemedText style={styles.headerBtnSecondaryText}>Clear (F6)</ThemedText>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.headerBtnPreview}
@@ -475,7 +475,7 @@ export default function BarcodeScreen() {
             disabled={printing}
           >
             <ThemedText style={styles.headerBtnPrimaryText}>
-              {printing ? 'Printing...' : 'Print'}
+              {printing ? 'Printing...' : 'Print (F9)'}
             </ThemedText>
           </TouchableOpacity>
         </View>

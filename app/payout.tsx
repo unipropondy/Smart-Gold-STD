@@ -6,7 +6,7 @@ import { getStandardReportCss, renderStandardReportFooter, renderStandardReportH
 import { UNIPRO_LOGO_DATA_URI } from '@/utils/uniproLogo';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -34,6 +34,14 @@ export default function PayOutScreen() {
   // Field values
   const [payoutNo, setPayoutNo] = useState('');
   const [payoutCode, setPayoutCode] = useState('');
+  const payoutCodeRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      payoutCodeRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
   const [codeDescription, setCodeDescription] = useState('');
   const [payoutDescription, setPayoutDescription] = useState('');
   const [amount, setAmount] = useState('');
@@ -77,8 +85,8 @@ export default function PayOutScreen() {
             }
           }
         };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
+        window.addEventListener('keydown', handleKeyDown, true);
+        return () => window.removeEventListener('keydown', handleKeyDown, true);
       }
     }, [payoutCode, payoutDescription, amount, remarks, codeDescription, lovVisible])
   );
@@ -854,18 +862,18 @@ export default function PayOutScreen() {
 
           {/* New / Clear */}
           <TouchableOpacity
-            style={[styles.actionBtn, styles.clearBtn]}
+            style={[styles.actionBtn, styles.clearBtn, { width: 'auto', paddingHorizontal: 12 }]}
             onPress={handleClear}
             activeOpacity={0.8}
             disabled={loading}
           >
             <Ionicons name="add-circle-outline" size={14} color="#5C4A28" />
-            <ThemedText style={styles.clearBtnText}>New</ThemedText>
+            <ThemedText style={styles.clearBtnText} numberOfLines={1}>New (F6)</ThemedText>
           </TouchableOpacity>
 
           {/* Save */}
           <TouchableOpacity
-            style={[styles.actionBtn, styles.saveBtn]}
+            style={[styles.actionBtn, styles.saveBtn, { width: 'auto', paddingHorizontal: 12 }]}
             onPress={handleSave}
             activeOpacity={0.8}
             disabled={loading}
@@ -875,7 +883,7 @@ export default function PayOutScreen() {
             ) : (
               <>
                 <Ionicons name="checkmark-done-outline" size={14} color="#9E6D08" />
-                <ThemedText style={styles.saveBtnText}>Save</ThemedText>
+                <ThemedText style={styles.saveBtnText} numberOfLines={1}>Save (F7)</ThemedText>
               </>
             )}
           </TouchableOpacity>

@@ -38,6 +38,56 @@ export default function RepairEntryScreen() {
 
   // Form State - Header
   const [invoiceNo, setInvoiceNo] = useState('');
+
+  const shortcutHandlersRef = useRef({
+    handleClear: () => {},
+    handleCancelRepair: () => {},
+    handleSave: () => {},
+    handleReprint: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClear,
+      handleCancelRepair,
+      handleSave,
+      handleReprint: () => {
+        const cleanNo = (invoiceNo || '').trim();
+        if (!cleanNo) {
+          handleOpenReprintModal();
+          return;
+        }
+        setActivePrintRepairNo(cleanNo);
+        setActivePrintIsReprint(true);
+        setIsPrintModalVisible(true);
+      },
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!saving && !loading) shortcutHandlersRef.current.handleClear();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!saving && !loading) shortcutHandlersRef.current.handleSave();
+      } else if (e.key === 'F5') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!saving && !loading) shortcutHandlersRef.current.handleReprint();
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!saving && !loading && invoiceNo) shortcutHandlersRef.current.handleCancelRepair();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [saving, loading, invoiceNo]);
   const [repairDate, setRepairDate] = useState(new Date().toISOString().split('T')[0]);
   const [issueDate, setIssueDate] = useState('');
   const [dateOfDelivery, setDateOfDelivery] = useState('');
@@ -1357,17 +1407,17 @@ export default function RepairEntryScreen() {
             disabled={saving || loading}
           >
             <Ionicons name="refresh-outline" size={14} color="#5C4A28" />
-            <ThemedText style={styles.clearBtnText}>Clear</ThemedText>
+            <ThemedText style={styles.clearBtnText} numberOfLines={1}>Clear (F2)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionBtn, styles.cancelRepairBtn]}
+            style={[styles.actionBtn, styles.cancelRepairBtn, { width: 'auto', paddingHorizontal: 12 }]}
             onPress={handleCancelRepair}
             activeOpacity={0.8}
             disabled={saving || loading || !invoiceNo}
           >
             <Ionicons name="trash-outline" size={14} color="#C62828" />
-            <ThemedText style={styles.cancelRepairBtnText}>Cancel Entry</ThemedText>
+            <ThemedText style={styles.cancelRepairBtnText} numberOfLines={1}>Cancel Entry (F8)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity

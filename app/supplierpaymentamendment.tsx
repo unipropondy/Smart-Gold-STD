@@ -6,7 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { API_BASE_URL } from '@/constants/api';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -28,6 +28,14 @@ export default function SupplierPaymentAmendmentScreen() {
 
   // ===== SEARCH CRITERIA STATE =====
   const [supplierCode, setSupplierCode] = useState('');
+  const supplierCodeRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      supplierCodeRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
   const [supplierName, setSupplierName] = useState('');
   const [invoiceNo, setInvoiceNo] = useState('');
   const [customerCopy, setCustomerCopy] = useState(false);
@@ -47,6 +55,43 @@ export default function SupplierPaymentAmendmentScreen() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
+
+  const shortcutHandlersRef = useRef({
+    handleClearAll: () => {},
+    handleFetch: () => {},
+    handleUpdate: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClearAll,
+      handleFetch,
+      handleUpdate,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClearAll();
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!loading) shortcutHandlersRef.current.handleFetch();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!saving) shortcutHandlersRef.current.handleUpdate();
+      } else if (e.key === 'Escape') {
+        setLovVisible(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [loading, saving]);
 
   // LOV State
   const [lovVisible, setLovVisible] = useState(false);
@@ -363,7 +408,7 @@ export default function SupplierPaymentAmendmentScreen() {
             ) : (
               <>
                 <Ionicons name="checkmark-circle-outline" size={14} color="#9E6D08" style={{ marginRight: 4 }} />
-                <ThemedText style={styles.headerBtnPrimaryText}>Update</ThemedText>
+                <ThemedText style={styles.headerBtnPrimaryText}>Update (F4)</ThemedText>
               </>
             )}
           </TouchableOpacity>
@@ -385,7 +430,7 @@ export default function SupplierPaymentAmendmentScreen() {
 
             <TouchableOpacity style={styles.fetchBtn} onPress={handleFetch} disabled={loading}>
               <Ionicons name="search" size={13} color="#9E6D08" style={{ marginRight: 4 }} />
-              <ThemedText style={styles.fetchBtnText}>{loading ? 'Fetching...' : 'Fetch'}</ThemedText>
+              <ThemedText style={styles.fetchBtnText}>{loading ? 'Fetching...' : 'Fetch (F3)'}</ThemedText>
             </TouchableOpacity>
           </View>
 

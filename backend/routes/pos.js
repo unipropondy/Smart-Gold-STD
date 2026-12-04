@@ -2032,4 +2032,91 @@ router.get("/:invoiceNo", async (req, res) => {
   }
 });
 
+// ================= VERIFY COST ADMIN / SUPER ADMIN PASSWORD =================
+// Mirrors frmGPOS.vb btnCostAdminPwdOK_Click
+router.post("/verify-cost-admin", async (req, res) => {
+  try {
+    const pool = req.pool;
+    const {
+      password,
+      totalValue = 0,
+      purMC = 0,
+      classSalesType = "",
+      categoryCode = "",
+      weight = 0,
+      costPerGram = 0,
+      smc = 0,
+      salesType = 0,
+    } = req.body || {};
+
+    if (!password || !String(password).trim()) {
+      return res.status(400).json({ success: false, message: "Enter the Password" });
+    }
+
+    const result = await pool
+      .request()
+      .input("Password", sql.VarChar, String(password).trim())
+      .query(`
+        SELECT TOP 1 SalesManCode, SalesManName, SalesManGroup
+        FROM tblSalesMan
+        WHERE Password = @Password
+      `);
+
+    if (!result.recordset || result.recordset.length === 0) {
+      return res.status(401).json({
+        success: false,
+        message: "SalesMan Has No Rights to do Change Cost!",
+      });
+    }
+
+    const row = result.recordset[0];
+    const group = String(row.SalesManGroup || "").trim().toUpperCase();
+    const salesmanName = String(row.SalesManName || "").trim().toUpperCase();
+
+    if (group !== "ADMIN" && group !== "SUPER ADMIN") {
+      return res.status(403).json({
+        success: false,
+        message: "SalesMan Has No Rights to do Change Cost!",
+      });
+    }
+
+    if (group === "ADMIN") {
+      const tv = Number(totalValue) || 0;
+      const pmc = Number(purMC) || 0;
+      const wt = Number(weight) || 0;
+      const cpg = Number(costPerGram) || 0;
+      const smcVal = Number(smc) || 0;
+      const clsType = String(classSalesType || "").trim().toUpperCase();
+      const catCode = String(categoryCode || "").trim().toUpperCase();
+      const sType = Number(salesType) || 0;
+
+      const noRights =
+        (tv < pmc && clsType === "P" && catCode !== "GIFT") ||
+        (wt > 0 && clsType === "B" && (tv - tv * (9 / 109)) / wt < cpg - cpg * 0.09) ||
+        (wt === 0 && clsType === "B" && tv < pmc) ||
+        (clsType === "W" && sType === 0 && tv - tv * (9 / 109) < wt * cpg + pmc) ||
+        (clsType === "W" && sType === 1 && tv - tv * (9 / 109) < smcVal);
+
+      if (noRights) {
+        return res.status(403).json({
+          success: false,
+          message: "SalesMan Has No Rights to do Change Cost!",
+        });
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      salesman: {
+        SalesManCode: row.SalesManCode,
+        SalesManName: salesmanName,
+        SalesManGroup: group,
+      },
+    });
+  } catch (err) {
+    console.error("🔥 VERIFY COST ADMIN ERROR:", err);
+    return res.status(500).json({ success: false, message: "Server Error", error: err.message });
+  }
+});
+
 module.exports = router;

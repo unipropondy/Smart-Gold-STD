@@ -5,7 +5,7 @@ import { getStandardReportCss, renderStandardReportFooter, renderStandardReportH
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -42,6 +42,55 @@ export default function WholeSalePOSScreen() {
   });
 
   const [details, setDetails] = useState<any[]>([]);
+  const salesManRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      salesManRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
+
+  const shortcutHandlersRef = useRef({
+    clearForm: () => {},
+    deleteInvoice: () => {},
+    handleRePrint: () => {},
+    saveInvoice: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      clearForm,
+      deleteInvoice,
+      handleRePrint,
+      saveInvoice,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.clearForm();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.saveInvoice();
+      } else if (e.key === 'F5') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleRePrint();
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.deleteInvoice();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, []);
   const [currentDetail, setCurrentDetail] = useState<any>({
     InventoryCode: '',
     Description: '',
@@ -1477,17 +1526,17 @@ export default function WholeSalePOSScreen() {
         <View style={styles.headerActions}>
           <TouchableOpacity style={styles.headerBtnSecondary} onPress={clearForm}>
             <Ionicons name="refresh-outline" size={14} color="#554428" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.headerBtnSecondaryText}>Clear</ThemedText>
+            <ThemedText style={styles.headerBtnSecondaryText}>Clear (F2)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.headerBtnSecondary} onPress={deleteInvoice}>
             <Ionicons name="close-circle-outline" size={14} color="#D93829" style={{ marginRight: 4 }} />
-            <ThemedText style={[styles.headerBtnSecondaryText, { color: '#D93829' }]}>Bill Cancel</ThemedText>
+            <ThemedText style={[styles.headerBtnSecondaryText, { color: '#D93829' }]}>Bill Cancel (F8)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.headerBtnSecondary} onPress={handleRePrint}>
             <Ionicons name="print-outline" size={14} color="#554428" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.headerBtnSecondaryText}>Re Print / Find</ThemedText>
+            <ThemedText style={styles.headerBtnSecondaryText}>Re Print / Find (F5)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -1497,7 +1546,7 @@ export default function WholeSalePOSScreen() {
             disabled={loading}
           >
             <Ionicons name="checkmark-done-outline" size={15} color="#9E6D08" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.headerBtnPrimaryText}>Net Total / Save</ThemedText>
+            <ThemedText style={styles.headerBtnPrimaryText}>Net Total / Save (F4)</ThemedText>
           </TouchableOpacity>
         </View>
       </View>

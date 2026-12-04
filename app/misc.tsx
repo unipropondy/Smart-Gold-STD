@@ -5,7 +5,7 @@ import { API_BASE_URL } from '@/constants/api';
 import { getStandardReportCss, renderStandardReportFooter, renderStandardReportHeader } from '@/utils/standardPrintReport';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -33,6 +33,14 @@ export default function MiscScreen() {
   // Form Fields State
   const [selectedType, setSelectedType] = useState<OptionType | null>(null);
   const [voucherNo, setVoucherNo] = useState('');
+  const voucherNoRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      voucherNoRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
   const [date, setDate] = useState('');
   const [netAmount, setNetAmount] = useState('');
   const [gstPerc, setGstPerc] = useState('0');
@@ -43,6 +51,44 @@ export default function MiscScreen() {
   const [person, setPerson] = useState('');
   const [remarks, setRemarks] = useState('');
   const [userId, setUserId] = useState('sys');
+
+  const shortcutHandlersRef = useRef({
+    handleCancel: () => {},
+    handleSave: () => {},
+    handleDelete: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleCancel,
+      handleSave,
+      handleDelete,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleCancel();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleSave();
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleDelete();
+      } else if (e.key === 'Escape') {
+        setIsTypeDropdownOpen(false);
+        setIsCalendarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, []);
 
   // Configuration and Control State
   const [defaultGstPerc, setDefaultGstPerc] = useState('0');
@@ -1151,13 +1197,13 @@ export default function MiscScreen() {
 
           <TouchableOpacity style={styles.headerBtnSecondary} onPress={handleCancel}>
             <Ionicons name="refresh-outline" size={14} color="#554428" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.headerBtnSecondaryText}>Cancel</ThemedText>
+            <ThemedText style={styles.headerBtnSecondaryText}>Cancel (F2)</ThemedText>
           </TouchableOpacity>
 
           {isEditing && (
             <TouchableOpacity style={styles.headerBtnDanger} onPress={handleDelete}>
               <Ionicons name="trash-outline" size={14} color="#D93829" style={{ marginRight: 4 }} />
-              <ThemedText style={styles.headerBtnDangerText}>Delete</ThemedText>
+              <ThemedText style={styles.headerBtnDangerText}>Delete (F8)</ThemedText>
             </TouchableOpacity>
           )}
 
@@ -1167,7 +1213,7 @@ export default function MiscScreen() {
             disabled={loading}
           >
             <Ionicons name="save-outline" size={14} color="#9E6D08" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.headerBtnPrimaryText}>{isEditing ? 'Update' : 'Add'}</ThemedText>
+            <ThemedText style={styles.headerBtnPrimaryText}>{isEditing ? 'Update (F4)' : 'Add (F4)'}</ThemedText>
           </TouchableOpacity>
         </View>
       </View>

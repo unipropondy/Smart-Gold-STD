@@ -4,7 +4,7 @@ import { useThemeColors } from '@/hooks/useThemeColors';
 import { useThemeContext } from '@/contexts/ThemeContext';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -33,6 +33,50 @@ export default function InventoryMaintenanceScreen() {
   const [toInventory, setToInventory] = useState('');
   const [supplierCode, setSupplierCode] = useState('');
   const [purchaseBillNo, setPurchaseBillNo] = useState('');
+
+  const fromInventoryRef = useRef<TextInput>(null);
+  const toInventoryRef = useRef<TextInput>(null);
+  const supplierCodeRef = useRef<TextInput>(null);
+  const purchaseBillNoRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      fromInventoryRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
+
+  const shortcutHandlersRef = useRef({
+    handleClear: () => {},
+    handleSave: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClear: () => handleClear(),
+      handleSave,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClear();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!saving) shortcutHandlersRef.current.handleSave();
+      } else if (e.key === 'Escape') {
+        setIsLOVVisible(false);
+        setShowAddlDesc(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [saving]);
 
   // Old Data
   const [oldData, setOldData] = useState({
@@ -342,11 +386,11 @@ export default function InventoryMaintenanceScreen() {
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           <TouchableOpacity style={styles.clearBtn} onPress={() => handleClear()}>
             <Ionicons name="refresh-outline" size={14} color="#5C4A28" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.clearBtnText}>Clear</ThemedText>
+            <ThemedText style={styles.clearBtnText}>Clear (F2)</ThemedText>
           </TouchableOpacity>
           <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
             <Ionicons name="save-outline" size={14} color="#9E6D08" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.saveBtnText}>{saving ? 'Saving...' : 'Save'}</ThemedText>
+            <ThemedText style={styles.saveBtnText}>{saving ? 'Saving...' : 'Save (F4)'}</ThemedText>
           </TouchableOpacity>
         </View>
       </View>
@@ -368,10 +412,13 @@ export default function InventoryMaintenanceScreen() {
                 <ThemedText style={styles.label}>From Inventory</ThemedText>
                 <View style={styles.inputWithBtn}>
                   <TextInput
+                    ref={fromInventoryRef}
                     style={[styles.input, { width: 110, borderTopRightRadius: 0, borderBottomRightRadius: 0 }]}
                     value={fromInventory}
                     onChangeText={setFromInventory}
                     onBlur={() => fetchInventoryRange(fromInventory, toInventory)}
+                    onSubmitEditing={() => toInventoryRef.current?.focus()}
+                    returnKeyType="next"
                     autoCapitalize="characters"
                   />
                   <TouchableOpacity style={styles.lovBtn} onPress={() => fetchLOV('fromInventory')}>

@@ -117,6 +117,53 @@ export default function PaymentEntry() {
     setToast({ visible: true, message, type });
   };
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Global Keyboard Shortcuts matching frmPaymentEntry.vb: F6=Clear, F4=Save, F8=Cash Drawer, Escape=Close
+  const shortcutHandlersRef = useRef({
+    handleClear: () => {},
+    handleSave: () => {},
+    handleOpenCashDrawer: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClear,
+      handleSave,
+      handleOpenCashDrawer,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F6') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClear();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isLoading) shortcutHandlersRef.current.handleSave();
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleOpenCashDrawer();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        router.back();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [isLoading]);
+
   // 1. Fetch Invoices list or search
   const fetchInvoices = async (fetchMode = mode, search = '') => {
     setIsLoading(true);
@@ -494,7 +541,7 @@ export default function PaymentEntry() {
             activeOpacity={0.7}
           >
             <Ionicons name="archive-outline" size={14} color="#554428" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.headerBtnSecondaryText}>Cash Drawer</ThemedText>
+            <ThemedText style={styles.headerBtnSecondaryText}>Cash Drawer (F8)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -503,7 +550,7 @@ export default function PaymentEntry() {
             activeOpacity={0.7}
           >
             <Ionicons name="refresh-outline" size={14} color="#554428" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.headerBtnSecondaryText}>Clear</ThemedText>
+            <ThemedText style={styles.headerBtnSecondaryText}>Clear (F6)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -517,7 +564,7 @@ export default function PaymentEntry() {
             ) : (
               <Ionicons name="save-outline" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
             )}
-            <ThemedText style={styles.headerBtnPrimaryText}>Save</ThemedText>
+            <ThemedText style={styles.headerBtnPrimaryText}>Save (F4)</ThemedText>
           </TouchableOpacity>
         </View>
       </View>

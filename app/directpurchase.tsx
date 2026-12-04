@@ -1741,6 +1741,66 @@ export default function DirectPurchaseScreen() {
     }
   };
 
+  const invoiceNoRef = useRef<TextInput>(null);
+  const supplierCodeRef = useRef<TextInput>(null);
+
+  const focusField = (ref: React.RefObject<TextInput | null>) => {
+    setTimeout(() => {
+      ref.current?.focus();
+    }, 30);
+  };
+
+  // Focus first mandatory field (Invoice No) when Direct Purchase screen opens
+  useEffect(() => {
+    const t = setTimeout(() => {
+      invoiceNoRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Global Direct Purchase Keyboard Shortcuts (Web): F2=Clear, F5=Print, F6=BillClose, Escape=Close Modal
+  const shortcutHandlersRef = useRef({
+    handleClearForm: () => { },
+    handlePrintReport: () => { },
+    handleBillClose: () => { },
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClearForm,
+      handlePrintReport,
+      handleBillClose,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClearForm();
+      } else if (e.key === 'F5') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!reportLoading) shortcutHandlersRef.current.handlePrintReport();
+      } else if (e.key === 'F6') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleBillClose();
+      } else if (e.key === 'Escape') {
+        setLovVisible(false);
+        setAddlDescModalVisible(false);
+        setImageModalVisible(false);
+        setScaleConfigModal(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [reportLoading]);
+
   // Subscribe to Weighing Machine Events
   useEffect(() => {
     const unsubStatus = scaleManager.subscribeStatus(({ connected, portName }) => {
@@ -2194,7 +2254,7 @@ export default function DirectPurchaseScreen() {
             disabled={headerState.BillClose === 'Y'}
           >
             <ThemedText style={{ color: '#D84315', fontWeight: 'bold', fontSize: 10.5 }}>
-              {headerState.BillClose === 'Y' ? 'Closed' : 'BillClose'}
+              {headerState.BillClose === 'Y' ? 'Closed' : 'BillClose (F6)'}
             </ThemedText>
           </TouchableOpacity>
 
@@ -2203,7 +2263,7 @@ export default function DirectPurchaseScreen() {
             style={[styles.topActionBtn, { paddingVertical: 3, paddingHorizontal: 8 }]}
             onPress={handleClearForm}
           >
-            <ThemedText style={{ color: '#5C4A28', fontWeight: 'bold', fontSize: 10.5 }}>Clear</ThemedText>
+            <ThemedText style={{ color: '#5C4A28', fontWeight: 'bold', fontSize: 10.5 }}>Clear (F2)</ThemedText>
           </TouchableOpacity>
 
           {/* Print Button */}
@@ -2220,7 +2280,7 @@ export default function DirectPurchaseScreen() {
             ) : (
               <>
                 <Ionicons name="print-outline" size={12} color="#8D6E63" />
-                <ThemedText style={{ color: '#8D6E63', fontWeight: 'bold', fontSize: 10.5 }}>Print</ThemedText>
+                <ThemedText style={{ color: '#8D6E63', fontWeight: 'bold', fontSize: 10.5 }}>Print (F5)</ThemedText>
               </>
             )}
           </TouchableOpacity>
@@ -2264,9 +2324,12 @@ export default function DirectPurchaseScreen() {
                   <ThemedText style={[styles.labelRight, { width: 84 }]}>Invoice No</ThemedText>
                   <View style={{ flexDirection: 'row', flex: 1, minWidth: 120 }}>
                     <TextInput
+                      ref={invoiceNoRef}
                       style={[styles.input, { flex: 1, borderTopRightRadius: 0, borderBottomRightRadius: 0 }]}
                       value={headerState.InvoiceNo}
                       onChangeText={(t) => updateHeader('InvoiceNo', t)}
+                      onSubmitEditing={() => focusField(supplierCodeRef)}
+                      returnKeyType="next"
                       onBlur={() => {
                         if (!headerState.InvoiceNo?.trim()) {
                           showToast('Enter invoice no.', 'error');
@@ -3278,7 +3341,7 @@ export default function DirectPurchaseScreen() {
                   onPress={handleAddOrUpdateDetail}
                 >
                   <ThemedText style={{ color: '#9E6D08', fontWeight: 'bold', fontSize: 10.5, textAlign: 'center' }}>
-                    {selectedIndex !== null ? 'Update' : 'Add Line'}
+                    {selectedIndex !== null ? 'Update' : 'Add'}
                   </ThemedText>
                 </TouchableOpacity>
 

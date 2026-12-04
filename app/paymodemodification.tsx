@@ -54,10 +54,54 @@ export default function PaymodeModificationScreen() {
   const [invoicesList, setInvoicesList] = useState<InvoiceHeader[]>([]);
   const [loadingInvoices, setLoadingInvoices] = useState(false);
   const [invoiceNoInput, setInvoiceNoInput] = useState('');
+  const invoiceNoRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      invoiceNoRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
 
   // Selected Invoice & Remarks
   const [invoiceData, setInvoiceData] = useState<InvoiceHeader | null>(null);
   const [remarks, setRemarks] = useState('');
+
+  // Global Keyboard Shortcuts matching frmPaymodeModification.vb: F6=Clear, F4=Save, Escape=Close
+  const shortcutHandlersRef = useRef({
+    handleClear: () => {},
+    handleSaveInit: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClear,
+      handleSaveInit: () => {
+        if (!saving && invoiceData) handleSaveInit();
+      },
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F6') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClear();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleSaveInit();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        router.back();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, []);
 
   // Paymodes Grid (dgvPaymode)
   const [paymodes, setPaymodes] = useState<PayModeItem[]>([]);
@@ -390,7 +434,7 @@ export default function PaymodeModificationScreen() {
             activeOpacity={0.7}
           >
             <Ionicons name="refresh-outline" size={14} color="#554428" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.headerBtnSecondaryText}>Clear</ThemedText>
+            <ThemedText style={styles.headerBtnSecondaryText}>Clear (F6)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -404,7 +448,7 @@ export default function PaymodeModificationScreen() {
             ) : (
               <>
                 <Ionicons name="save-outline" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
-                <ThemedText style={styles.headerBtnPrimaryText}>Save</ThemedText>
+                <ThemedText style={styles.headerBtnPrimaryText}>Save (F4)</ThemedText>
               </>
             )}
           </TouchableOpacity>

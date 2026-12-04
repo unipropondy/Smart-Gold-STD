@@ -4,7 +4,7 @@ import { getStandardReportCss, renderStandardReportFooter, renderStandardReportH
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -170,6 +170,30 @@ export default function PosScreen() {
   const [salesmanPassword, setSalesmanPassword] = useState('');
   const [verifyingPassword, setVerifyingPassword] = useState(false);
 
+  // Cost / Total Value Super Admin Password Modal State (pnlCostAdminPwd in frmGPOS.vb)
+  const [costAdminModalVisible, setCostAdminModalVisible] = useState(false);
+  const [costAdminPassword, setCostAdminPassword] = useState('');
+  const [verifyingCostAdmin, setVerifyingCostAdmin] = useState(false);
+  const [originalTotalValue, setOriginalTotalValue] = useState('');
+  const [isTotalValueModified, setIsTotalValueModified] = useState(false);
+  const [costAdminAuthorized, setCostAdminAuthorized] = useState(false);
+
+  // Line-Entry Field Refs for Enter Key Navigation (frmGPOS.vb sequence)
+  const inventoryCodeRef = useRef<TextInput>(null);
+  const weightRef = useRef<TextInput>(null);
+  const goldLossRef = useRef<TextInput>(null);
+  const costPerGramRef = useRef<TextInput>(null);
+  const pcsRef = useRef<TextInput>(null);
+  const smcRef = useRef<TextInput>(null);
+  const totalValueRef = useRef<TextInput>(null);
+  const costAdminPasswordRef = useRef<TextInput>(null);
+
+  const focusField = (ref: React.RefObject<TextInput | null>) => {
+    setTimeout(() => {
+      ref.current?.focus();
+    }, 30);
+  };
+
   // Reprint Modal State (PnlReprint in VB: txtRePrintBillNo, btnReprintOK, btnReprintCancel)
   const [reprintModalVisible, setReprintModalVisible] = useState(false);
   const [reprintBillNo, setReprintBillNo] = useState('');
@@ -179,6 +203,11 @@ export default function PosScreen() {
 
   // Cancellation Modal Confirmation State
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
+
+  // Net Total / Net Discount Modal State (PnlNetAmount in frmGPOS.vb)
+  const [netTotalModalVisible, setNetTotalModalVisible] = useState(false);
+  const [netAmountInput, setNetAmountInput] = useState('');
+  const [netDiscountPercInput, setNetDiscountPercInput] = useState('');
 
   const verifySalesmanPassword = async () => {
     if (!salesmanPassword) {
@@ -192,10 +221,27 @@ export default function PosScreen() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password: salesmanPassword })
       });
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        showToast('Server error: Please restart the backend server to enable Super Admin verification.', 'error');
+        focusField(costAdminPasswordRef);
+        return;
+      }
       const data = await response.json();
       if (data.success) {
-        updateHeader('SalesManCode', data.salesman.SalesManName || data.salesman.SalesManCode);
+        const smCode = data.salesman.SalesManName || data.salesman.SalesManCode;
+        updateHeader('SalesManCode', smCode);
+        try {
+          if (Platform.OS === 'web' && typeof window !== 'undefined') {
+            window.sessionStorage.setItem('pos_authenticated_salesman', smCode);
+          } else {
+            await AsyncStorage.setItem('pos_authenticated_salesman', smCode);
+          }
+        } catch (_) { }
         setPasswordModalVisible(false);
+        setTimeout(() => {
+          inventoryCodeRef.current?.focus();
+        }, 150);
       } else {
         showToast(data.message || 'Invalid password', 'error');
       }
@@ -205,6 +251,104 @@ export default function PosScreen() {
       setVerifyingPassword(false);
     }
   };
+
+  // Focus Inventory Code automatically once SalesMan Password modal closes
+  useEffect(() => {
+    if (!passwordModalVisible && headerState.SalesManCode) {
+      const t = setTimeout(() => {
+        inventoryCodeRef.current?.focus();
+      }, 300);
+      return () => clearTimeout(t);
+    }
+  }, [passwordModalVisible, headerState.SalesManCode]);
+
+  const openCostAdminModal = () => {
+    setCostAdminPassword('');
+    setCostAdminModalVisible(true);
+    focusField(costAdminPasswordRef);
+  };
+
+  const cancelCostAdminVerification = () => {
+    setCostAdminModalVisible(false);
+    setCostAdminPassword('');
+    setIsTotalValueModified(false);
+    setCostAdminAuthorized(false);
+    if (originalTotalValue !== '') {
+      updateDetail('TotalValue', originalTotalValue);
+    }
+    focusField(totalValueRef);
+  };
+
+  const verifyCostAdminPassword = async () => {
+    if (!costAdminPassword.trim()) {
+      showToast('Enter the Password', 'error');
+      focusField(costAdminPasswordRef);
+      return;
+    }
+    setVerifyingCostAdmin(true);
+    try {
+      const response = await fetch(`${API_URL}/pos/verify-cost-admin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          password: costAdminPassword.trim(),
+          totalValue: parseFloat(currentDetail.TotalValue || '0'),
+          purMC: parseFloat(currentDetail.PMC || '0'),
+          classSalesType: currentDetail.ClassSalesType || '',
+          categoryCode: currentDetail.CategoryCode || '',
+          weight: parseFloat(currentDetail.Weight || '0'),
+          costPerGram: parseFloat(currentDetail.CostPerGram || '0'),
+          smc: parseFloat(currentDetail.SMC || '0'),
+          salesType: parseFloat(currentDetail.SalesType || '0'),
+        }),
+      });
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        showToast('Server error: Please restart the backend server to enable Super Admin verification.', 'error');
+        focusField(costAdminPasswordRef);
+        return;
+      }
+      const data = await response.json();
+      if (data.success) {
+        setCostAdminModalVisible(false);
+        setCostAdminPassword('');
+        setCostAdminAuthorized(true);
+        setIsTotalValueModified(false);
+        setOriginalTotalValue('');
+        addItem(true);
+      } else {
+        showToast(data.message || 'SalesMan Has No Rights to do Change Cost!', 'error');
+        setCostAdminPassword('');
+        focusField(costAdminPasswordRef);
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Verification failed', 'error');
+      focusField(costAdminPasswordRef);
+    } finally {
+      setVerifyingCostAdmin(false);
+    }
+  };
+
+  // Restore authenticated SalesMan session when returning from successful payment
+  useEffect(() => {
+    if (searchParams?.paymentSuccess === 'true') {
+      (async () => {
+        try {
+          let savedSm = '';
+          if (Platform.OS === 'web' && typeof window !== 'undefined') {
+            savedSm = window.sessionStorage.getItem('pos_authenticated_salesman') || '';
+          } else {
+            savedSm = (await AsyncStorage.getItem('pos_authenticated_salesman')) || '';
+          }
+          if (savedSm) {
+            updateHeader('SalesManCode', savedSm);
+            setPasswordModalVisible(false);
+            focusField(inventoryCodeRef);
+          }
+        } catch (_) { }
+      })();
+    }
+  }, [searchParams?.paymentSuccess]);
 
   const fetchAuditStats = () => {
     fetch(`${API_URL}/pos/audit/stats`)
@@ -292,7 +436,7 @@ export default function PosScreen() {
           }
           if (!tCode) tCode = window.localStorage.getItem('TerminalCode') || '';
           if (!lCode) lCode = window.localStorage.getItem('LocationCode') || '';
-        } catch (_) {}
+        } catch (_) { }
       }
       if (!tCode) {
         try {
@@ -304,7 +448,7 @@ export default function PosScreen() {
           }
           if (!tCode) tCode = (await AsyncStorage.getItem('@terminal_code')) || '';
           if (!lCode) lCode = (await AsyncStorage.getItem('@terminal_location')) || '';
-        } catch (_) {}
+        } catch (_) { }
       }
       if (tCode) {
         const trimmedCode = tCode.trim();
@@ -410,6 +554,93 @@ export default function PosScreen() {
   const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [datePickerKey, setDatePickerKey] = useState('');
   const [currentMonth, setCurrentMonth] = useState(new Date());
+
+  // Global POS Keyboard Shortcuts (Web) - capture phase + ref to avoid stale closures
+  const shortcutHandlersRef = useRef({
+    clearForm: () => {},
+    fetchInventory: () => {},
+    handleSave: () => {},
+    handleRePrint: () => {},
+    handleNetTotal: () => {},
+    handleCancel: () => {},
+    cancelCostAdminVerification: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      clearForm,
+      fetchInventory,
+      handleSave,
+      handleRePrint,
+      handleNetTotal,
+      handleCancel,
+      cancelCostAdminVerification,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const anyModalOpen =
+        passwordModalVisible ||
+        costAdminModalVisible ||
+        lovVisible ||
+        reprintModalVisible ||
+        cancelModalVisible ||
+        printConfirmInvoiceNo !== null;
+
+      if (anyModalOpen) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (costAdminModalVisible) shortcutHandlersRef.current.cancelCostAdminVerification();
+          else if (lovVisible) setLovVisible(false);
+          else if (reprintModalVisible) setReprintModalVisible(false);
+          else if (cancelModalVisible) setCancelModalVisible(false);
+          else if (printConfirmInvoiceNo !== null) setPrintConfirmInvoiceNo(null);
+        }
+        return;
+      }
+
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.clearForm();
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.fetchInventory();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!loading) shortcutHandlersRef.current.handleSave();
+      } else if (e.key === 'F5') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!loading) shortcutHandlersRef.current.handleRePrint();
+      } else if (e.key === 'F6') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleNetTotal();
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!loading) shortcutHandlersRef.current.handleCancel();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [
+    passwordModalVisible,
+    costAdminModalVisible,
+    lovVisible,
+    reprintModalVisible,
+    cancelModalVisible,
+    printConfirmInvoiceNo,
+    loading,
+  ]);
 
   const openDatePicker = (key: string) => {
     setDatePickerKey(key);
@@ -589,7 +820,7 @@ export default function PosScreen() {
       }
       const dailyRateVal = item.DailyClassRate?.toString() || item.DailyRate?.toString() || item.ClassRate?.toString() || '0';
       const effectiveCostPerGram = (parseFloat(dailyRateVal) > 0)
-        ? dailyRateVal 
+        ? dailyRateVal
         : (item.CostPerGram ? item.CostPerGram.toString() : '0');
 
       updateDetail('Weight', String(finalWeight));
@@ -617,14 +848,23 @@ export default function PosScreen() {
       if (dailyRateNum <= 0 && (item.ClassSalesType || '').toUpperCase() !== 'P') {
         showToast("Market Rate Not Found for this Class. Please set market rate!", 'error');
       }
+      return { success: true, isPiece: (item.ClassSalesType || '').toUpperCase() === 'P' };
     } catch (e: any) {
       showToast(e?.message || "Inventory Not Found ...", 'error');
+      return { success: false, isPiece: false };
     }
   };
 
-  const handleInventoryCodeBlur = async () => {
+  const handleInventoryCodeBlur = async (moveNext = false) => {
     if (currentDetail.InventoryCode && currentDetail.InventoryCode.trim()) {
-      await loadInventoryByCode(currentDetail.InventoryCode.trim());
+      const res = await loadInventoryByCode(currentDetail.InventoryCode.trim());
+      if (moveNext) {
+        if (res?.success) {
+          focusField(res.isPiece ? pcsRef : weightRef);
+        } else {
+          focusField(inventoryCodeRef);
+        }
+      }
     }
   };
 
@@ -786,9 +1026,10 @@ export default function PosScreen() {
     setFilteredLovData(filtered);
   };
 
-  const addItem = () => {
+  const addItem = (bypassCostAuth = false) => {
     if (!currentDetail.InventoryCode || !currentDetail.InventoryCode.trim()) {
       showToast("Validation Error: Please select an Item Code", 'error');
+      focusField(inventoryCodeRef);
       return;
     }
 
@@ -811,21 +1052,30 @@ export default function PosScreen() {
     }
     if (!isPcsSales && (!currentDetail.Weight || parseFloat(currentDetail.Weight) <= 0)) {
       showToast("Validation Error: Weight must be greater than 0", 'error');
+      focusField(weightRef);
       return;
     }
     if (!isPcsSales && (!currentDetail.CostPerGram || parseFloat(currentDetail.CostPerGram) <= 0)) {
       showToast("Validation Error: Cost per gram must be greater than 0", 'error');
+      focusField(costPerGramRef);
       return;
     }
     const pcsNum = parseInt(currentDetail.PCS, 10);
     if (isNaN(pcsNum) || pcsNum <= 0) {
       showToast("Validation Error: PCS must be a valid positive integer", 'error');
+      focusField(pcsRef);
       return;
     }
 
     const qoh = parseFloat(currentDetail.QtyOnHand);
     if (!isNaN(qoh) && qoh > 0 && pcsNum > qoh) {
       showToast(`Only ${qoh} PCS in stock for this inventory!`, 'error');
+      focusField(pcsRef);
+      return;
+    }
+
+    if (!bypassCostAuth && isTotalValueModified && !costAdminAuthorized) {
+      openCostAdminModal();
       return;
     }
 
@@ -844,9 +1094,13 @@ export default function PosScreen() {
       setDetails([...details, detailToSave]);
       showToast("Line item added successfully!", 'success');
     }
+    setIsTotalValueModified(false);
+    setCostAdminAuthorized(false);
+    setOriginalTotalValue('');
     setCurrentDetail({
       InventoryCode: '', Description: '', Class: '', Weight: '', GoldLoss: '', CostPerGram: '', DailyClassRate: '', DailyRate: '', SMC: '', PCS: '1', TotalValue: '', GST: ''
     });
+    focusField(inventoryCodeRef);
   };
 
   const deleteItem = () => {
@@ -895,6 +1149,7 @@ export default function PosScreen() {
       PaymentType: 'Cash Sales', TradeIn: false, TotalQty: '0', TotalSalesAmt: '0', NetDiscount: '0', NetValue: '0', Tax: '0', GrandTotal: '0', ReturnAmt: '0', PayMode: 'Cash'
     });
     setSelectedIndex(null);
+    focusField(inventoryCodeRef);
   };
 
   const handleSave = async () => {
@@ -972,13 +1227,13 @@ export default function PosScreen() {
             }
             if (!resolvedTerminalCode) resolvedTerminalCode = window.localStorage.getItem('TerminalCode') || '';
             if (!resolvedLocationCode) resolvedLocationCode = window.localStorage.getItem('LocationCode') || '';
-          } catch (_) {}
+          } catch (_) { }
         }
         if (!resolvedTerminalCode) {
           try {
             resolvedTerminalCode = (await AsyncStorage.getItem('@terminal_code')) || '';
             if (!resolvedLocationCode) resolvedLocationCode = (await AsyncStorage.getItem('@terminal_location')) || '';
-          } catch (_) {}
+          } catch (_) { }
         }
       }
 
@@ -1365,13 +1620,13 @@ export default function PosScreen() {
           <div class="page-sheet">
             <div class="report-main-content">
               ${renderStandardReportHeader({
-                company: {
-                  name: compName,
-                  address: [compAddr1, compAddr2, compContact].filter(Boolean).join(' ')
-                },
-                reportTitle: reportTitle,
-                printedDateTime: `${invoiceDateFormatted || ''} ${printTimeStr}`
-              })}
+      company: {
+        name: compName,
+        address: [compAddr1, compAddr2, compContact].filter(Boolean).join(' ')
+      },
+      reportTitle: reportTitle,
+      printedDateTime: `${invoiceDateFormatted || ''} ${printTimeStr}`
+    })}
 
               <!-- Customer & Bill Info Panel -->
               <div class="info-panel">
@@ -1460,13 +1715,13 @@ export default function PosScreen() {
             </div>
 
             ${renderStandardReportFooter({
-              staff: {
-                staffLabel: 'PREPARED BY (STAFF)',
-                staffName: (salesman || 'Staff').trim(),
-                receiverLabel: 'SUPPLIER / AUTHORIZED RECEIVER',
-                receiverName: (custName || '-').trim()
-              }
-            })}
+      staff: {
+        staffLabel: 'PREPARED BY (STAFF)',
+        staffName: (salesman || 'Staff').trim(),
+        receiverLabel: 'SUPPLIER / AUTHORIZED RECEIVER',
+        receiverName: (custName || '-').trim()
+      }
+    })}
           </div>
         </body>
       </html>
@@ -1704,7 +1959,41 @@ export default function PosScreen() {
   };
 
   const handleNetTotal = () => {
-    showToast(`Net Total: $${paymentState.GrandTotal}`, 'info');
+    setNetAmountInput(paymentState.NetValue || paymentState.TotalSalesAmt || '0.00');
+    setNetDiscountPercInput('');
+    setNetTotalModalVisible(true);
+  };
+
+  const applyNetTotalAdjustment = () => {
+    const salesAmt = parseFloat(paymentState.TotalSalesAmt) || 0;
+    const netAmtVal = parseFloat(netAmountInput);
+    const discPercVal = parseFloat(netDiscountPercInput);
+
+    let newDiscount = 0;
+    if (!isNaN(discPercVal) && discPercVal > 0) {
+      newDiscount = (salesAmt * discPercVal) / 100;
+    } else if (!isNaN(netAmtVal) && netAmtVal >= 0) {
+      newDiscount = Math.max(0, salesAmt - netAmtVal);
+    }
+
+    const newNetValue = Math.max(0, salesAmt - newDiscount);
+    let newTax = 0;
+    if (headerState.TaxMode === 'Exclusive') {
+      newTax = newNetValue * 0.09;
+    } else if (headerState.TaxMode === 'Inclusive') {
+      newTax = (newNetValue * 9) / 109;
+    }
+    const newGrandTotal = headerState.TaxMode === 'Exclusive' ? newNetValue + newTax : newNetValue;
+
+    setPaymentState(prev => ({
+      ...prev,
+      NetDiscount: newDiscount.toFixed(2),
+      NetValue: newNetValue.toFixed(2),
+      Tax: newTax.toFixed(2),
+      GrandTotal: newGrandTotal.toFixed(2),
+    }));
+    setNetTotalModalVisible(false);
+    focusField(inventoryCodeRef);
   };
 
   const renderInputRow = (label: string, key: string, val: string, updateFn: any, lookupFn?: () => void, isNumeric = false, labelWidth?: number, onBlurFn?: () => void, allowDirectEdit = false) => (
@@ -1787,6 +2076,12 @@ export default function PosScreen() {
                   placeholderTextColor="#9E8D77"
                   autoFocus
                   onSubmitEditing={verifySalesmanPassword}
+                  onKeyPress={(e: any) => {
+                    if (e?.nativeEvent?.key === 'Enter') {
+                      e.preventDefault?.();
+                      verifySalesmanPassword();
+                    }
+                  }}
                 />
                 <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
                   <TouchableOpacity
@@ -1839,7 +2134,7 @@ export default function PosScreen() {
             ) : (
               <>
                 <Ionicons name="checkmark-done-outline" size={14} color="#9E6D08" />
-                <ThemedText style={styles.saveBtnText}>Save</ThemedText>
+                <ThemedText style={styles.saveBtnText}>Save (F4)</ThemedText>
               </>
             )}
           </TouchableOpacity>
@@ -1852,7 +2147,7 @@ export default function PosScreen() {
             disabled={loading}
           >
             <Ionicons name="print-outline" size={14} color="#5C4A28" />
-            <ThemedText style={styles.clearBtnText}>RePrint</ThemedText>
+            <ThemedText style={styles.clearBtnText}>RePrint (F5)</ThemedText>
           </TouchableOpacity>
 
           {/* Net Total */}
@@ -1862,7 +2157,7 @@ export default function PosScreen() {
             activeOpacity={0.8}
           >
             <Ionicons name="calculator-outline" size={14} color="#9E6D08" />
-            <ThemedText style={styles.secondaryGoldBtnText}>Net Total</ThemedText>
+            <ThemedText style={styles.secondaryGoldBtnText}>Net Total (F6)</ThemedText>
           </TouchableOpacity>
 
           {/* Bill Cancel */}
@@ -1873,7 +2168,7 @@ export default function PosScreen() {
             disabled={loading}
           >
             <Ionicons name="trash-outline" size={14} color="#D93829" />
-            <ThemedText style={styles.destructiveBtnText}>Bill Cancel</ThemedText>
+            <ThemedText style={styles.destructiveBtnText}>Bill Cancel (F8)</ThemedText>
           </TouchableOpacity>
 
 
@@ -2000,24 +2295,6 @@ export default function PosScreen() {
                   <View style={{ flex: 1 }}>
                     {renderInputRow("Inv No", "InvoiceNo", headerState.InvoiceNo, updateHeader, fetchInvoices, false, 60)}
                   </View>
-                  {headerState.CustomerType === 'M' && (
-                    <View style={{ flex: 1 }}>
-                      {renderInputRow("Member", "MemberCode", headerState.MemberCode, updateHeader, undefined, false, 55)}
-                    </View>
-                  )}
-                  <TouchableOpacity
-                    style={styles.customerTypeBtn}
-                    onPress={() => {
-                      const nextType = headerState.CustomerType === 'N' ? 'M' : 'N';
-                      updateHeader('CustomerType', nextType);
-                      showToast(`Customer Type: ${nextType === 'N' ? 'Normal' : 'Member'}`, 'info');
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <ThemedText style={styles.customerTypeBtnText}>
-                      {headerState.CustomerType === 'M' ? 'Member' : 'Normal Type'}
-                    </ThemedText>
-                  </TouchableOpacity>
                 </View>
 
                 {/* Row 3: Customer Name & Advance */}
@@ -2227,11 +2504,13 @@ export default function PosScreen() {
             <ThemedText style={styles.imageMatchedFieldLabel}>Inventory Code</ThemedText>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <TextInput
+                ref={inventoryCodeRef}
                 style={[styles.imageMatchedInput, { flex: 1, minWidth: 0, paddingHorizontal: 6 }]}
                 value={currentDetail.InventoryCode}
                 onChangeText={(text) => updateDetail('InventoryCode', text)}
-                onBlur={handleInventoryCodeBlur}
-                onSubmitEditing={handleInventoryCodeBlur}
+                onBlur={() => handleInventoryCodeBlur(false)}
+                onSubmitEditing={() => handleInventoryCodeBlur(true)}
+                returnKeyType="next"
                 placeholder="Select..."
                 placeholderTextColor="#9E8D77"
               />
@@ -2273,9 +2552,12 @@ export default function PosScreen() {
           <View style={[styles.imageMatchedFieldCol, { flex: 0.8, minWidth: 55 }]}>
             <ThemedText style={styles.imageMatchedFieldLabel}>Weight</ThemedText>
             <TextInput
+              ref={weightRef}
               style={[styles.imageMatchedInput, { textAlign: 'right', paddingHorizontal: 4 }]}
               value={currentDetail.Weight}
               onChangeText={(text) => updateDetail('Weight', text.replace(/[^0-9.]/g, ''))}
+              onSubmitEditing={() => focusField(goldLossRef)}
+              returnKeyType="next"
               keyboardType="numeric"
               placeholder=""
               placeholderTextColor="#9E8D77"
@@ -2286,9 +2568,12 @@ export default function PosScreen() {
           <View style={[styles.imageMatchedFieldCol, { flex: 0.8, minWidth: 55 }]}>
             <ThemedText style={styles.imageMatchedFieldLabel}>Gold Loss</ThemedText>
             <TextInput
+              ref={goldLossRef}
               style={[styles.imageMatchedInput, { textAlign: 'right', paddingHorizontal: 4 }]}
               value={currentDetail.GoldLoss}
               onChangeText={(text) => updateDetail('GoldLoss', text.replace(/[^0-9.]/g, ''))}
+              onSubmitEditing={() => focusField(costPerGramRef)}
+              returnKeyType="next"
               keyboardType="numeric"
               placeholder=""
               placeholderTextColor="#9E8D77"
@@ -2299,9 +2584,15 @@ export default function PosScreen() {
           <View style={[styles.imageMatchedFieldCol, { flex: 0.8, minWidth: 55 }]}>
             <ThemedText style={styles.imageMatchedFieldLabel}>Cost/g</ThemedText>
             <TextInput
+              ref={costPerGramRef}
               style={[styles.imageMatchedInput, { textAlign: 'right', paddingHorizontal: 4 }]}
               value={currentDetail.CostPerGram}
               onChangeText={(text) => updateDetail('CostPerGram', text.replace(/[^0-9.]/g, ''))}
+              onSubmitEditing={() => {
+                const isPcsEditable = currentDetail.ClassSalesType === 'P' || currentDetail.ClassSalesType === 'B' || (currentDetail.Class || '').toUpperCase() === 'P';
+                focusField(isPcsEditable ? pcsRef : smcRef);
+              }}
+              returnKeyType="next"
               keyboardType="numeric"
               placeholder=""
               placeholderTextColor="#9E8D77"
@@ -2312,6 +2603,7 @@ export default function PosScreen() {
           <View style={[styles.imageMatchedFieldCol, { flex: 0.5, minWidth: 40 }]}>
             <ThemedText style={[styles.imageMatchedFieldLabel, { textAlign: 'center' }]}>PCS</ThemedText>
             <TextInput
+              ref={pcsRef}
               style={[
                 styles.imageMatchedInput,
                 { textAlign: 'center', paddingHorizontal: 2 },
@@ -2319,6 +2611,8 @@ export default function PosScreen() {
               ]}
               value={currentDetail.PCS}
               onChangeText={(text) => updateDetail('PCS', text.replace(/[^0-9]/g, ''))}
+              onSubmitEditing={() => focusField(smcRef)}
+              returnKeyType="next"
               editable={currentDetail.ClassSalesType === 'P' || currentDetail.ClassSalesType === 'B' || (currentDetail.Class || '').toUpperCase() === 'P'}
               keyboardType="numeric"
               placeholder="1"
@@ -2330,9 +2624,12 @@ export default function PosScreen() {
           <View style={[styles.imageMatchedFieldCol, { flex: 0.8, minWidth: 55 }]}>
             <ThemedText style={styles.imageMatchedFieldLabel}>SMC</ThemedText>
             <TextInput
+              ref={smcRef}
               style={[styles.imageMatchedInput, { textAlign: 'right', paddingHorizontal: 4 }]}
               value={currentDetail.SMC}
               onChangeText={(text) => updateDetail('SMC', text.replace(/[^0-9.]/g, ''))}
+              onSubmitEditing={() => focusField(totalValueRef)}
+              returnKeyType="next"
               keyboardType="numeric"
               placeholder=""
               placeholderTextColor="#9E8D77"
@@ -2355,9 +2652,32 @@ export default function PosScreen() {
           <View style={[styles.imageMatchedFieldCol, { flex: 1, minWidth: 70 }]}>
             <ThemedText style={styles.imageMatchedFieldLabel}>Total Value</ThemedText>
             <TextInput
-              style={[styles.imageMatchedInput, styles.readonlyInputStyle, { textAlign: 'right', fontWeight: 'bold', paddingHorizontal: 4 }]}
+              ref={totalValueRef}
+              style={[styles.imageMatchedInput, { textAlign: 'right', fontWeight: 'bold', paddingHorizontal: 4 }]}
               value={currentDetail.TotalValue}
-              editable={false}
+              onFocus={() => {
+                if (!isTotalValueModified) {
+                  setOriginalTotalValue(currentDetail.TotalValue || '');
+                }
+              }}
+              onChangeText={(text) => {
+                const cleaned = text.replace(/[^0-9.]/g, '');
+                if (!isTotalValueModified) {
+                  setOriginalTotalValue(currentDetail.TotalValue || '');
+                }
+                setIsTotalValueModified(true);
+                setCostAdminAuthorized(false);
+                updateDetail('TotalValue', cleaned);
+              }}
+              onSubmitEditing={() => {
+                if (isTotalValueModified && !costAdminAuthorized) {
+                  openCostAdminModal();
+                } else {
+                  addItem();
+                }
+              }}
+              returnKeyType="done"
+              keyboardType="numeric"
               placeholder=""
               placeholderTextColor="#9E8D77"
             />
@@ -2365,6 +2685,17 @@ export default function PosScreen() {
 
           {/* 10. Action Buttons (Clear Item & Add Item) positioned directly after Total Value */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-end', paddingBottom: 1, marginLeft: 4 }}>
+
+
+            <TouchableOpacity
+              style={[styles.imageMatchedAddBtn, { height: 26, justifyContent: 'center', paddingHorizontal: 10 }]}
+              onPress={() => addItem(false)}
+              activeOpacity={0.8}
+            >
+              <ThemedText style={styles.imageMatchedAddBtnText}>
+                {selectedIndex !== null ? 'Update Item' : '+ Add Item'}
+              </ThemedText>
+            </TouchableOpacity>
             <TouchableOpacity
               style={[styles.imageMatchedClearBtn, { height: 26, justifyContent: 'center', paddingHorizontal: 8 }]}
               onPress={() => {
@@ -2376,16 +2707,6 @@ export default function PosScreen() {
               activeOpacity={0.8}
             >
               <ThemedText style={styles.imageMatchedClearBtnText}>Clear Item</ThemedText>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.imageMatchedAddBtn, { height: 26, justifyContent: 'center', paddingHorizontal: 10 }]}
-              onPress={addItem}
-              activeOpacity={0.8}
-            >
-              <ThemedText style={styles.imageMatchedAddBtnText}>
-                {selectedIndex !== null ? 'Update Item' : '+ Add Item'}
-              </ThemedText>
             </TouchableOpacity>
           </View>
         </View>
@@ -2736,6 +3057,183 @@ export default function PosScreen() {
                     <ThemedText style={styles.saveBtnText}>Print</ThemedText>
                   </TouchableOpacity>
                 </View>
+              </View>
+            </View>
+          </TouchableWithoutFeedback>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* ================= SUPER ADMIN / COST CHANGE PASSWORD MODAL ================= */}
+      <Modal
+        visible={costAdminModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={cancelCostAdminVerification}
+      >
+        <TouchableOpacity
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.45)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: 16,
+          }}
+          activeOpacity={1}
+          onPress={cancelCostAdminVerification}
+        >
+          <TouchableWithoutFeedback>
+            <View
+              style={{
+                width: '100%',
+                maxWidth: 360,
+                backgroundColor: '#FFFFFF',
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: '#D8C59A',
+                padding: 18,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                <ThemedText style={{ fontSize: 15, fontWeight: 'bold', color: '#3B2D17' }}>
+                  Super Admin Authorization
+                </ThemedText>
+                <TouchableOpacity onPress={cancelCostAdminVerification}>
+                  <Ionicons name="close" size={20} color="#5C4A28" />
+                </TouchableOpacity>
+              </View>
+
+              <ThemedText style={{ fontSize: 12, color: '#5C4A28', marginBottom: 10 }}>
+                Total Value was modified. Enter Admin / Super Admin password to proceed.
+              </ThemedText>
+
+              <TextInput
+                ref={costAdminPasswordRef}
+                style={[styles.imageMatchedInput, { height: 36, paddingHorizontal: 10, marginBottom: 14 }]}
+                value={costAdminPassword}
+                onChangeText={setCostAdminPassword}
+                onSubmitEditing={verifyCostAdminPassword}
+                onKeyPress={(e: any) => {
+                  if (e?.nativeEvent?.key === 'Escape') {
+                    cancelCostAdminVerification();
+                  }
+                }}
+                secureTextEntry
+                autoFocus
+                placeholder="Enter Password"
+                placeholderTextColor="#9E8D77"
+              />
+
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+                <TouchableOpacity
+                  style={[styles.actionBtn, styles.clearBtn, { paddingHorizontal: 14, paddingVertical: 6 }]}
+                  onPress={cancelCostAdminVerification}
+                  disabled={verifyingCostAdmin}
+                >
+                  <ThemedText style={styles.clearBtnText}>Cancel</ThemedText>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.actionBtn, styles.saveBtn, { paddingHorizontal: 16, paddingVertical: 6 }]}
+                  onPress={verifyCostAdminPassword}
+                  disabled={verifyingCostAdmin}
+                >
+                  {verifyingCostAdmin ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <ThemedText style={styles.saveBtnText}>OK</ThemedText>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </TouchableWithoutFeedback>
+        </TouchableOpacity>
+      </Modal>
+      {/* ================= NET TOTAL / DISCOUNT MODAL (PnlNetAmount in frmGPOS.vb) ================= */}
+      <Modal
+        visible={netTotalModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setNetTotalModalVisible(false)}
+      >
+        <TouchableOpacity
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.45)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: 16,
+          }}
+          activeOpacity={1}
+          onPress={() => setNetTotalModalVisible(false)}
+        >
+          <TouchableWithoutFeedback>
+            <View
+              style={{
+                width: '100%',
+                maxWidth: 340,
+                backgroundColor: '#FFFFFF',
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: '#D8C59A',
+                padding: 18,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                <ThemedText style={{ fontSize: 15, fontWeight: 'bold', color: '#3B2D17' }}>
+                  Net Total Adjustment
+                </ThemedText>
+                <TouchableOpacity onPress={() => setNetTotalModalVisible(false)}>
+                  <Ionicons name="close" size={20} color="#5C4A28" />
+                </TouchableOpacity>
+              </View>
+
+              <ThemedText style={{ fontSize: 12, color: '#5C4A28', marginBottom: 4 }}>
+                Net Discount (%)
+              </ThemedText>
+              <TextInput
+                style={[styles.imageMatchedInput, { height: 34, paddingHorizontal: 10, marginBottom: 10, textAlign: 'right' }]}
+                value={netDiscountPercInput}
+                onChangeText={(t) => {
+                  const cleaned = t.replace(/[^0-9.]/g, '');
+                  setNetDiscountPercInput(cleaned);
+                  const salesAmt = parseFloat(paymentState.TotalSalesAmt) || 0;
+                  const pct = parseFloat(cleaned) || 0;
+                  setNetAmountInput(Math.max(0, salesAmt - (salesAmt * pct) / 100).toFixed(2));
+                }}
+                keyboardType="numeric"
+                placeholder="0.00"
+                placeholderTextColor="#9E8D77"
+              />
+
+              <ThemedText style={{ fontSize: 12, color: '#5C4A28', marginBottom: 4 }}>
+                Net Amount ($)
+              </ThemedText>
+              <TextInput
+                style={[styles.imageMatchedInput, { height: 34, paddingHorizontal: 10, marginBottom: 14, textAlign: 'right' }]}
+                value={netAmountInput}
+                onChangeText={(t) => {
+                  setNetDiscountPercInput('');
+                  setNetAmountInput(t.replace(/[^0-9.]/g, ''));
+                }}
+                onSubmitEditing={applyNetTotalAdjustment}
+                keyboardType="numeric"
+                autoFocus
+                placeholder="0.00"
+                placeholderTextColor="#9E8D77"
+              />
+
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+                <TouchableOpacity
+                  style={[styles.actionBtn, styles.clearBtn, { paddingHorizontal: 14, paddingVertical: 6 }]}
+                  onPress={() => setNetTotalModalVisible(false)}
+                >
+                  <ThemedText style={styles.clearBtnText}>Cancel</ThemedText>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.actionBtn, styles.saveBtn, { paddingHorizontal: 16, paddingVertical: 6 }]}
+                  onPress={applyNetTotalAdjustment}
+                >
+                  <ThemedText style={styles.saveBtnText}>OK</ThemedText>
+                </TouchableOpacity>
               </View>
             </View>
           </TouchableWithoutFeedback>

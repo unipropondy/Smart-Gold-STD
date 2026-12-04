@@ -6,7 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { API_BASE_URL } from '@/constants/api';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -32,6 +32,14 @@ export default function PurchaseEntryScreen() {
 
   // Form State matching frmPurchaseEntry.vb
   const [jobSheetNo, setJobSheetNo] = useState('');
+  const jobSheetNoRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      jobSheetNoRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
   const [invoiceNo, setInvoiceNo] = useState('');
 
   // Date Fields (txtIDD, txtIMM, txtIYYYY)
@@ -49,6 +57,43 @@ export default function PurchaseEntryScreen() {
   const [lookupData, setLookupData] = useState<any[]>([]);
   const [filteredLookupData, setFilteredLookupData] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const shortcutHandlersRef = useRef({
+    handleClear: () => {},
+    handleSave: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClear,
+      handleSave,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F6') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClear();
+      } else if (e.key === 'F7') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!saving) shortcutHandlersRef.current.handleSave();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (isModalVisible) {
+          setIsModalVisible(false);
+        } else {
+          router.back();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [saving, isModalVisible]);
 
   // Toast Notification State
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
@@ -264,7 +309,7 @@ export default function PurchaseEntryScreen() {
             disabled={saving}
           >
             <Ionicons name="refresh-outline" size={14} color="#5C4A28" />
-            <ThemedText style={styles.clearBtnText}>Clear</ThemedText>
+            <ThemedText style={styles.clearBtnText}>Clear (F6)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -278,7 +323,7 @@ export default function PurchaseEntryScreen() {
             ) : (
               <>
                 <Ionicons name="save-outline" size={14} color="#7D5800" />
-                <ThemedText style={styles.saveBtnText}>Save</ThemedText>
+                <ThemedText style={styles.saveBtnText}>Save (F7)</ThemedText>
               </>
             )}
           </TouchableOpacity>

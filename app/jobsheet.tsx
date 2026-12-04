@@ -4,7 +4,7 @@ import { useThemeContext } from '@/contexts/ThemeContext';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -97,7 +97,37 @@ export default function JobSheetScreen() {
   const [matchJobSheetLovVisible, setMatchJobSheetLovVisible] = useState(false);
   const [matchJobSheetLovData, setMatchJobSheetLovData] = useState<any[]>([]);
   const [matchAccessoriesData, setMatchAccessoriesData] = useState<any[]>([]);
+  // Selected Detail Row for Edit/Delete
   const [selectedMatchRow, setSelectedMatchRow] = useState<any | null>(null);
+
+  // Input Refs for Enter Key Navigation & Validation Focus
+  const purchaseBillNoRef = useRef<TextInput>(null);
+  const purchaseBillDateRef = useRef<TextInput>(null);
+  const dueDateRef = useRef<TextInput>(null);
+  const supplierCodeRef = useRef<TextInput>(null);
+  const currencyCodeRef = useRef<TextInput>(null);
+  const currencyRateRef = useRef<TextInput>(null);
+  const costPerGramRef = useRef<TextInput>(null);
+  const catalogueCodeRef = useRef<TextInput>(null);
+  const weightRef = useRef<TextInput>(null);
+  const goldLossRef = useRef<TextInput>(null);
+  const detailCostPerGramRef = useRef<TextInput>(null);
+  const mcRef = useRef<TextInput>(null);
+  const pcsRef = useRef<TextInput>(null);
+
+  const focusField = (ref: React.RefObject<TextInput | null>) => {
+    setTimeout(() => {
+      ref.current?.focus();
+    }, 30);
+  };
+
+  // Focus first mandatory field (Invoice No) when Job Sheet screen opens
+  useEffect(() => {
+    const t = setTimeout(() => {
+      purchaseBillNoRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
 
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [toast, setToast] = useState<{ message: string, type: 'success' | 'error' } | null>(null);
@@ -130,6 +160,76 @@ export default function JobSheetScreen() {
     };
     fetchCompanyGst();
   }, []);
+
+  // Global JobSheet Keyboard Shortcuts (Web): F2=Clear, F4=Save, F8=Delete, Escape=Close Modal
+  const shortcutHandlersRef = useRef({
+    clearAll: () => {},
+    saveJobSheet: () => {},
+    deleteJobSheet: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      clearAll: clearForm,
+      saveJobSheet: () => saveJobSheet(undefined, undefined, true),
+      deleteJobSheet,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const anyModalOpen =
+        lovVisible ||
+        supplierLovVisible ||
+        currencyLovVisible ||
+        catalogueLovVisible ||
+        taelPercentLovVisible ||
+        salesOrderLovVisible ||
+        matchJobSheetLovVisible;
+
+      if (anyModalOpen) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (lovVisible) setLovVisible(false);
+          else if (supplierLovVisible) setSupplierLovVisible(false);
+          else if (currencyLovVisible) setCurrencyLovVisible(false);
+          else if (catalogueLovVisible) setCatalogueLovVisible(false);
+          else if (taelPercentLovVisible) setTaelPercentLovVisible(false);
+          else if (salesOrderLovVisible) setSalesOrderLovVisible(false);
+          else if (matchJobSheetLovVisible) setMatchJobSheetLovVisible(false);
+        }
+        return;
+      }
+
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.clearAll();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.saveJobSheet();
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.deleteJobSheet();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [
+    lovVisible,
+    supplierLovVisible,
+    currencyLovVisible,
+    catalogueLovVisible,
+    taelPercentLovVisible,
+    salesOrderLovVisible,
+    matchJobSheetLovVisible,
+  ]);
 
   // Keyboard shortcuts matching VB frmJobSheet_KeyDown: F6 Clear, F7 Save, F8 Delete, Escape Back
   React.useEffect(() => {
@@ -848,22 +948,52 @@ export default function JobSheetScreen() {
     return dateStr;
   };
 
+  const isValidDDMMYYYY = (dateStr: string): Date | null => {
+    if (!dateStr || !/^\d{2}-\d{2}-\d{4}$/.test(dateStr.trim())) return null;
+    const [dd, mm, yyyy] = dateStr.trim().split('-').map(Number);
+    const d = new Date(yyyy, mm - 1, dd);
+    if (d.getFullYear() !== yyyy || d.getMonth() !== mm - 1 || d.getDate() !== dd) return null;
+    return d;
+  };
+
   const fncCheckValidity = (activeDetails: DetailItem[]) => {
     if (!headerState.PurchaseBillNo?.trim()) {
       showToast('Invoice no. (Purchase Bill No) cannot be empty!', 'error');
+      focusField(purchaseBillNoRef);
+      return false;
+    }
+    const billDateObj = isValidDDMMYYYY(headerState.PurchaseBillDate);
+    if (!billDateObj) {
+      showToast('Invoice Date is Invalid! Use DD-MM-YYYY format.', 'error');
+      focusField(purchaseBillDateRef);
+      return false;
+    }
+    const todayEnd = new Date();
+    todayEnd.setHours(23, 59, 59, 999);
+    if (billDateObj > todayEnd) {
+      showToast("Invoice Date should be less than today's date!", 'error');
+      focusField(purchaseBillDateRef);
+      return false;
+    }
+    if (!isValidDDMMYYYY(headerState.DueDate)) {
+      showToast('Due Date is Invalid! Use DD-MM-YYYY format.', 'error');
+      focusField(dueDateRef);
       return false;
     }
     if (!headerState.SupplierCode?.trim()) {
       showToast('Enter supplier code.', 'error');
+      focusField(supplierCodeRef);
       return false;
     }
     if (!headerState.CurrencyCode?.trim()) {
       showToast('Enter currency code.', 'error');
+      focusField(currencyCodeRef);
       return false;
     }
     const rate = parseFloat(headerState.CurrencyRate) || 0;
     if (rate <= 0) {
       showToast('Enter currency rate.', 'error');
+      focusField(currencyRateRef);
       return false;
     }
     if (!headerState.PaymentType || !['G', 'C', 'B'].includes(headerState.PaymentType)) {
@@ -873,10 +1003,12 @@ export default function JobSheetScreen() {
     const costPerGram = parseFloat(headerState.CostPerGram) || 0;
     if (!headerState.CostPerGram?.toString().trim() || costPerGram <= 0) {
       showToast('Enter cost per gram.', 'error');
+      focusField(costPerGramRef);
       return false;
     }
     if (activeDetails.length < 1) {
       showToast('Please enter catalogue details!', 'error');
+      focusField(catalogueCodeRef);
       return false;
     }
     return true;
@@ -1167,13 +1299,13 @@ export default function JobSheetScreen() {
             <ThemedText style={{ color: '#5C4A28', fontWeight: 'bold', fontSize: 11 }}>GoldBar Fix</ThemedText>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.mainActionBtn, { backgroundColor: '#FFFFFF', borderColor: '#DFD5C3', marginBottom: 0 }]} onPress={clearForm}>
-            <ThemedText style={{ color: '#5C4A28', fontWeight: 'bold', fontSize: 11 }}>Clear</ThemedText>
+            <ThemedText style={{ color: '#5C4A28', fontWeight: 'bold', fontSize: 11 }}>Clear (F2)</ThemedText>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.mainActionBtn, { backgroundColor: '#F9F2E2', borderColor: '#B8903B', marginBottom: 0 }]} onPress={() => saveJobSheet(undefined, undefined, true)}>
-            <ThemedText style={{ color: '#9E6D08', fontWeight: 'bold', fontSize: 11 }}>Save</ThemedText>
+            <ThemedText style={{ color: '#9E6D08', fontWeight: 'bold', fontSize: 11 }}>Save (F4)</ThemedText>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.mainActionBtn, { backgroundColor: '#FFFFFF', borderColor: '#F2A8A2', marginBottom: 0 }]} onPress={deleteJobSheet}>
-            <ThemedText style={{ color: '#D93829', fontWeight: 'bold', fontSize: 11 }}>Delete</ThemedText>
+            <ThemedText style={{ color: '#D93829', fontWeight: 'bold', fontSize: 11 }}>Delete (F8)</ThemedText>
           </TouchableOpacity>
         </View>
       </View>
@@ -1202,9 +1334,12 @@ export default function JobSheetScreen() {
 
                   <ThemedText style={[styles.labelRight, { width: 84 }]}>Invoice No</ThemedText>
                   <TextInput
+                    ref={purchaseBillNoRef}
                     style={[styles.input, { flex: 1, minWidth: 120 }]}
                     value={headerState.PurchaseBillNo}
                     onChangeText={(text) => updateHeader('PurchaseBillNo', text)}
+                    onSubmitEditing={() => focusField(supplierCodeRef)}
+                    returnKeyType="next"
                     onBlur={() => {
                       if (headerState.SupplierCode?.trim() && headerState.PurchaseBillNo?.trim()) {
                         checkDuplicateInvoice(headerState.SupplierCode, headerState.PurchaseBillNo, headerState.JobSheetNo);
@@ -1244,9 +1379,12 @@ export default function JobSheetScreen() {
                     />
                   ) : (
                     <TextInput
+                      ref={purchaseBillDateRef}
                       style={[styles.input, { flex: 1, minWidth: 110 }]}
                       value={headerState.PurchaseBillDate}
                       onChangeText={(text) => updateHeader('PurchaseBillDate', text)}
+                      onSubmitEditing={() => focusField(supplierCodeRef)}
+                      returnKeyType="next"
                       placeholder="DD-MM-YYYY"
                     />
                   )}
@@ -1257,9 +1395,12 @@ export default function JobSheetScreen() {
                   <ThemedText style={styles.label}>Supplier Code</ThemedText>
                   <View style={{ width: 136, flexDirection: 'row' }}>
                     <TextInput
+                      ref={supplierCodeRef}
                       style={[styles.input, { width: 104, borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRightWidth: 0 }]}
                       value={headerState.SupplierCode}
                       onChangeText={(text) => updateHeader('SupplierCode', text)}
+                      onSubmitEditing={() => focusField(catalogueCodeRef)}
+                      returnKeyType="next"
                       onBlur={async () => {
                         const code = headerState.SupplierCode?.trim();
                         if (!code) {
@@ -1635,9 +1776,12 @@ export default function JobSheetScreen() {
                 <View style={{ flex: 15, paddingRight: 4 }}>
                   <View style={styles.lookupContainer}>
                     <TextInput
+                      ref={catalogueCodeRef}
                       style={[styles.input, { flex: 1, padding: 3, height: 26, borderTopRightRadius: 0, borderBottomRightRadius: 0 }]}
                       value={currentDetail.CatalogueCode}
                       onChangeText={(t: string) => updateDetail('CatalogueCode', t)}
+                      onSubmitEditing={() => focusField(weightRef)}
+                      returnKeyType="next"
                       onBlur={async () => {
                         const code = String(currentDetail.CatalogueCode ?? '').trim();
                         if (!code) return;
@@ -1705,12 +1849,15 @@ export default function JobSheetScreen() {
 
                 <View style={{ flex: 10, paddingRight: 4 }}>
                   <TextInput
+                    ref={weightRef}
                     style={[styles.input, { flex: 1, padding: 3, height: 26 }]}
                     value={currentDetail.Weight}
                     onChangeText={(t: string) => {
                       const clean = t.replace(/[^0-9.]/g, '');
                       updateDetail('Weight', clean);
                     }}
+                    onSubmitEditing={() => focusField(detailCostPerGramRef)}
+                    returnKeyType="next"
                     keyboardType="numeric"
                     onBlur={() => {
                       const w = parseFloat(currentDetail.Weight);
@@ -1725,12 +1872,15 @@ export default function JobSheetScreen() {
 
                 <View style={{ flex: 12, paddingRight: 4 }}>
                   <TextInput
+                    ref={detailCostPerGramRef}
                     style={[styles.input, { flex: 1, padding: 3, height: 26 }]}
                     value={currentDetail.CostPerGram}
                     onChangeText={(t: string) => {
                       const clean = t.replace(/[^0-9.]/g, '');
                       updateDetail('CostPerGram', clean);
                     }}
+                    onSubmitEditing={() => focusField(mcRef)}
+                    returnKeyType="next"
                     keyboardType="numeric"
                     onBlur={() => {
                       const c = parseFloat(currentDetail.CostPerGram);
@@ -1745,12 +1895,15 @@ export default function JobSheetScreen() {
 
                 <View style={{ flex: 10, paddingRight: 4 }}>
                   <TextInput
+                    ref={mcRef}
                     style={[styles.input, { flex: 1, padding: 3, height: 26 }]}
                     value={currentDetail.MC}
                     onChangeText={(t: string) => {
                       const clean = t.replace(/[^0-9.]/g, '');
                       updateDetail('MC', clean);
                     }}
+                    onSubmitEditing={() => focusField(pcsRef)}
+                    returnKeyType="next"
                     keyboardType="numeric"
                     onBlur={() => {
                       const mc = parseFloat(currentDetail.MC);
@@ -1765,12 +1918,18 @@ export default function JobSheetScreen() {
 
                 <View style={{ flex: 8, paddingRight: 4 }}>
                   <TextInput
+                    ref={pcsRef}
                     style={[styles.input, { flex: 1, padding: 3, height: 26 }]}
                     value={currentDetail.PCS}
                     onChangeText={(t: string) => {
                       const clean = t.replace(/[^0-9]/g, '');
                       updateDetail('PCS', clean);
                     }}
+                    onSubmitEditing={() => {
+                      addDetail();
+                      focusField(catalogueCodeRef);
+                    }}
+                    returnKeyType="done"
                     keyboardType="numeric"
                     onBlur={() => {
                       const p = parseInt(currentDetail.PCS);

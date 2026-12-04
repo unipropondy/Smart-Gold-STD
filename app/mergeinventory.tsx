@@ -4,7 +4,7 @@ import { useThemeContext } from '@/contexts/ThemeContext';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -34,6 +34,46 @@ export default function MergeInventoryScreen() {
   // Panel 1: First Item State
   const [item1Code, setItem1Code] = useState('');
   const [item1Details, setItem1Details] = useState<any>(null);
+  const item1CodeRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      item1CodeRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
+
+  const shortcutHandlersRef = useRef({
+    handleClearAll: () => {},
+    handleSaveMerge: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClearAll,
+      handleSaveMerge,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClearAll();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!loading) shortcutHandlersRef.current.handleSaveMerge();
+      } else if (e.key === 'Escape') {
+        setLovVisible(false);
+        setAddlVisible(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [loading]);
 
   // Panel 2: Second Item State
   const [item2Code, setItem2Code] = useState('');
@@ -483,11 +523,11 @@ export default function MergeInventoryScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <TouchableOpacity style={styles.clearBtn} onPress={handleClearAll}>
             <Ionicons name="refresh-outline" size={14} color="#5C4A28" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.clearBtnText}>Clear</ThemedText>
+            <ThemedText style={styles.clearBtnText}>Clear (F2)</ThemedText>
           </TouchableOpacity>
           <TouchableOpacity style={styles.updateBtn} onPress={handleSaveMerge}>
             <Ionicons name="git-merge-outline" size={14} color="#9E6D08" style={{ marginRight: 4 }} />
-            <ThemedText style={styles.updateBtnText}>Merge</ThemedText>
+            <ThemedText style={styles.updateBtnText}>Merge (F4)</ThemedText>
           </TouchableOpacity>
         </View>
       </View>

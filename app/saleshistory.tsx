@@ -46,6 +46,14 @@ export default function SalesHistoryScreen() {
 
   // Form Header fields
   const [invoiceNo, setInvoiceNo] = useState('');
+  const invoiceNoRef = React.useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      invoiceNoRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
   const [invoiceDate, setInvoiceDate] = useState('');
   const [locationCode, setLocationCode] = useState('HQ');
   const [salesType, setSalesType] = useState('CASH');
@@ -359,9 +367,9 @@ export default function SalesHistoryScreen() {
         }
       };
 
-      window.addEventListener('keydown', handleKeyDown);
+      window.addEventListener('keydown', handleKeyDown, true);
       return () => {
-        window.removeEventListener('keydown', handleKeyDown);
+        window.removeEventListener('keydown', handleKeyDown, true);
       };
     }, [handleClear, lovType, router])
   );
@@ -392,7 +400,7 @@ export default function SalesHistoryScreen() {
             disabled={loading}
           >
             <Ionicons name="refresh-outline" size={14} color="#5C4A28" />
-            <ThemedText style={styles.clearBtnText}>Clear</ThemedText>
+            <ThemedText style={styles.clearBtnText}>Clear (F6)</ThemedText>
           </TouchableOpacity>
         </View>
       </View>

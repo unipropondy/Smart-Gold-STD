@@ -2,7 +2,7 @@ import { ThemedText } from '@/components/themed-text';
 import { API_BASE_URL } from '@/constants/api';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -38,6 +38,45 @@ export default function GoldBarFixScreen() {
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const jobSheetNoRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      jobSheetNoRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
+
+  const shortcutHandlersRef = useRef({
+    handleClear: () => {},
+    handleSave: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClear,
+      handleSave,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClear();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!saving) shortcutHandlersRef.current.handleSave();
+      } else if (e.key === 'Escape') {
+        setIsLOVVisible(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [saving]);
 
   // Toast Notification State
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -270,7 +309,7 @@ export default function GoldBarFixScreen() {
 
         <View style={styles.headerActions}>
           <TouchableOpacity style={styles.headerBtnSecondary} onPress={handleClear}>
-            <ThemedText style={styles.headerBtnSecondaryText}>Clear</ThemedText>
+            <ThemedText style={styles.headerBtnSecondaryText}>Clear (F2)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -281,7 +320,7 @@ export default function GoldBarFixScreen() {
             {saving ? (
               <ActivityIndicator size="small" color="#9E6D08" />
             ) : (
-              <ThemedText style={styles.headerBtnPrimaryText}>Save</ThemedText>
+              <ThemedText style={styles.headerBtnPrimaryText}>Save (F4)</ThemedText>
             )}
           </TouchableOpacity>
         </View>

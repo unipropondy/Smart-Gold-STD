@@ -5,7 +5,7 @@ import { getStandardReportCss, renderStandardReportFooter, renderStandardReportH
 import { UNIPRO_LOGO_DATA_URI } from '@/utils/uniproLogo';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -33,9 +33,58 @@ export default function DepositScreen() {
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
+  const shortcutHandlersRef = useRef({
+    handleClear: () => {},
+    handleSave: () => {},
+    handlePrint: () => {},
+    handleDelete: () => {},
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      handleClear,
+      handleSave,
+      handlePrint,
+      handleDelete,
+    };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        e.stopPropagation();
+        shortcutHandlersRef.current.handleClear();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!loading) shortcutHandlersRef.current.handleSave();
+      } else if (e.key === 'F5') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!loading) shortcutHandlersRef.current.handlePrint();
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!loading) shortcutHandlersRef.current.handleDelete();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [loading]);
+
   // Form State
   const [depositNo, setDepositNo] = useState('');
   const [customerCode, setCustomerCode] = useState('');
+  const customerCodeRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      customerCodeRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, []);
   const [customerName, setCustomerName] = useState('');
   const [address1, setAddress1] = useState('');
   const [address2, setAddress2] = useState('');
@@ -1136,37 +1185,37 @@ export default function DepositScreen() {
 
         <View style={styles.headerRight}>
           <TouchableOpacity
-            style={[styles.actionBtn, styles.clearBtn]}
+            style={[styles.actionBtn, styles.clearBtn, { width: 'auto', paddingHorizontal: 12 }]}
             onPress={handlePrint}
             activeOpacity={0.8}
             disabled={loading}
           >
             <Ionicons name="print-outline" size={14} color="#5C4A28" />
-            <ThemedText style={styles.clearBtnText}>Print</ThemedText>
+            <ThemedText style={styles.clearBtnText} numberOfLines={1}>Print (F5)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionBtn, styles.destructiveBtn]}
+            style={[styles.actionBtn, styles.destructiveBtn, { width: 'auto', paddingHorizontal: 12 }]}
             onPress={handleDelete}
             activeOpacity={0.8}
             disabled={loading}
           >
             <Ionicons name="trash-outline" size={14} color="#D93829" />
-            <ThemedText style={styles.destructiveBtnText}>Delete</ThemedText>
+            <ThemedText style={styles.destructiveBtnText} numberOfLines={1}>Delete (F8)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionBtn, styles.clearBtn]}
+            style={[styles.actionBtn, styles.clearBtn, { width: 'auto', paddingHorizontal: 12 }]}
             onPress={handleClear}
             activeOpacity={0.8}
             disabled={loading}
           >
             <Ionicons name="refresh-outline" size={14} color="#5C4A28" />
-            <ThemedText style={styles.clearBtnText}>Clear</ThemedText>
+            <ThemedText style={styles.clearBtnText} numberOfLines={1}>Clear (F2)</ThemedText>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionBtn, styles.saveBtn]}
+            style={[styles.actionBtn, styles.saveBtn, { width: 'auto', paddingHorizontal: 12 }]}
             onPress={handleSave}
             activeOpacity={0.8}
             disabled={loading}
@@ -1176,7 +1225,7 @@ export default function DepositScreen() {
             ) : (
               <>
                 <Ionicons name="checkmark-done-outline" size={14} color="#9E6D08" />
-                <ThemedText style={styles.saveBtnText}>{mode === 'I' ? 'Save' : 'Update'}</ThemedText>
+                <ThemedText style={styles.saveBtnText} numberOfLines={1}>{mode === 'I' ? 'Save (F4)' : 'Update (F4)'}</ThemedText>
               </>
             )}
           </TouchableOpacity>

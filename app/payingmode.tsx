@@ -402,13 +402,12 @@ export default function PayingModeScreen() {
           showToast('Payment Saved Successfully!', 'success');
           setTimeout(() => {
             if (returnPath) {
-              router.push({
+              router.replace({
                 pathname: returnPath as any,
                 params: {
                   paymentSuccess: 'true',
                   savedInvoiceNo: json.schemeNo || json.invoiceNo || '',
                   savedCustomerCode: customerCode,
-                  ...params
                 }
               });
             } else {
