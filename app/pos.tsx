@@ -2446,37 +2446,37 @@ export default function PosScreen() {
           </View>
 
           {/* Totals Breakdown Card */}
-          <View style={[styles.goldCard, { marginTop: 6 }]}>
-            <View style={[styles.cardHeaderBanner, { paddingVertical: 8, paddingHorizontal: 10 }]}>
+          <View style={[styles.goldCard, { marginTop: 4 }]}>
+            <View style={[styles.cardHeaderBanner, { paddingVertical: 5, paddingHorizontal: 10 }]}>
               <View style={styles.headerIconBadgeSmall}>
                 <Ionicons name="calculator-outline" size={14} color="#B48218" />
               </View>
-              <ThemedText style={[styles.cardHeaderTitleSmall, { fontSize: 13 }]}>Invoice Summary</ThemedText>
+              <ThemedText style={[styles.cardHeaderTitleSmall, { fontSize: 12.5 }]}>Invoice Summary</ThemedText>
             </View>
 
-            <View style={[styles.cardBody, { paddingVertical: 8, paddingHorizontal: 10 }]}>
-              <View style={[styles.totalRow, { paddingVertical: 8 }]}>
+            <View style={[styles.cardBody, { paddingVertical: 4, paddingHorizontal: 10 }]}>
+              <View style={[styles.totalRow, { paddingVertical: 4 }]}>
                 <ThemedText style={styles.totalLbl}>Total Qty</ThemedText>
                 <ThemedText style={styles.totalVal}>{paymentState.TotalQty}</ThemedText>
               </View>
-              <View style={[styles.totalRow, { paddingVertical: 8 }]}>
+              <View style={[styles.totalRow, { paddingVertical: 4 }]}>
                 <ThemedText style={styles.totalLbl}>Sales Amount</ThemedText>
                 <ThemedText style={styles.totalVal}>$ {paymentState.TotalSalesAmt}</ThemedText>
               </View>
-              <View style={[styles.totalRow, { paddingVertical: 6 }]}>
+              <View style={[styles.totalRow, { paddingVertical: 4 }]}>
                 <ThemedText style={styles.totalLbl}>Net Discount</ThemedText>
                 <TextInput
-                  style={[styles.formInput, { width: 70, height: 26, textAlign: 'right', fontSize: 11, marginLeft: 12 }]}
+                  style={[styles.formInput, { width: 70, height: 24, textAlign: 'right', fontSize: 11, marginLeft: 12 }]}
                   value={paymentState.NetDiscount}
                   onChangeText={(val) => updatePayment('NetDiscount', val)}
                   keyboardType="numeric"
                 />
               </View>
-              <View style={[styles.totalRow, { paddingVertical: 8 }]}>
+              <View style={[styles.totalRow, { paddingVertical: 4 }]}>
                 <ThemedText style={styles.totalLbl}>Net Value</ThemedText>
                 <ThemedText style={styles.totalVal}>$ {paymentState.NetValue}</ThemedText>
               </View>
-              <View style={[styles.totalRow, { borderBottomWidth: 0, paddingVertical: 8 }]}>
+              <View style={[styles.totalRow, { borderBottomWidth: 0, paddingVertical: 4 }]}>
                 <ThemedText style={styles.totalLbl}>Tax (GST 9%)</ThemedText>
                 <ThemedText style={[styles.totalVal, { color: '#9E6D08' }]}>
                   $ {paymentState.Tax}
@@ -2486,7 +2486,7 @@ export default function PosScreen() {
           </View>
 
           {/* Grand Net Total Display */}
-          <View style={styles.grandTotalCard}>
+          <View style={[styles.grandTotalCard, { marginTop: 4, paddingVertical: 14, flex: 1, justifyContent: 'center' }]}>
             <ThemedText style={styles.grandTotalLabel}>Net Total Payable</ThemedText>
             <ThemedText style={styles.grandTotalValue}>
               ${Number(paymentState.GrandTotal || 0).toFixed(2)}
