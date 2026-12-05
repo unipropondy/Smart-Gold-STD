@@ -29,20 +29,17 @@ router.post("/", async (req, res) => {
        }
     }
 
-    // Set mandatory fields for new record
-    body.CreateUser = body.CreateUser || 'sys';
-    body.CreateDate = body.CreateDate || new Date().toISOString();
-    body.ModifyUser = body.ModifyUser || 'sys';
-    body.ModifyDate = body.ModifyDate || new Date().toISOString();
-
-    const fieldsToInsert = Object.keys(body).filter(k => body[k] !== undefined && body[k] !== '');
+    const currentUser = req.headers['x-user-name'] || body.CreateUser || body.ModifyUser || null;
+    const auditFields = ['CreateUser', 'CreateDate', 'ModifyUser', 'ModifyDate'];
+    const fieldsToInsert = Object.keys(body).filter(k => !auditFields.includes(k) && body[k] !== undefined && body[k] !== '');
     
     fieldsToInsert.forEach(key => {
       request.input(key, body[key]);
     });
+    request.input('CreateUser', currentUser);
 
-    const columns = fieldsToInsert.map(k => `[${k}]`).join(", ");
-    const values = fieldsToInsert.map(k => `@${k}`).join(", ");
+    const columns = [...fieldsToInsert.map(k => `[${k}]`), '[CreateUser]', '[CreateDate]'].join(", ");
+    const values = [...fieldsToInsert.map(k => `@${k}`), '@CreateUser', 'GETDATE()'].join(", ");
     
     const query = `INSERT INTO tblLocation (${columns}) VALUES (${values})`;
     await request.query(query);
@@ -70,22 +67,20 @@ router.put("/:id", async (req, res) => {
       return res.status(404).json({ success: false, message: "Location not found" });
     }
     
-    // Set mandatory fields for update
-    body.ModifyUser = 'sys';
-    body.ModifyDate = new Date().toISOString();
-
-    const excludedFields = ['LocationCode'];
+    const currentUser = req.headers['x-user-name'] || body.ModifyUser || null;
+    const excludedFields = ['LocationCode', 'CreateUser', 'CreateDate', 'ModifyUser', 'ModifyDate'];
     const fieldsToUpdate = Object.keys(body).filter(k => !excludedFields.includes(k) && body[k] !== undefined);
 
     fieldsToUpdate.forEach(key => {
       request.input(key, body[key] === '' ? null : body[key]);
     });
+    request.input('ModifyUser', currentUser);
 
-    if (fieldsToUpdate.length === 0) {
-      return res.json({ success: true, message: "No fields to update" });
-    }
-
-    const setClauses = fieldsToUpdate.map(k => `[${k}] = @${k}`).join(", ");
+    const setClauses = [
+      ...fieldsToUpdate.map(k => `[${k}] = @${k}`),
+      '[ModifyUser] = @ModifyUser',
+      '[ModifyDate] = GETDATE()'
+    ].join(", ");
     const query = `UPDATE tblLocation SET ${setClauses} WHERE LocationCode = @id`;
     
     await request.query(query);

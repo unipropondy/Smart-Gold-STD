@@ -93,13 +93,12 @@ router.post("/", async (req, res) => {
         @Remarks,
         NULL,
         NULL,
-        'sys',
-        GETDATE(),
-        'sys',
+        @CreateUser,
         GETDATE()
       )
     `;
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
     await req.pool.request()
       .input("LocationCode", sql.NVarChar, LocationCode ? LocationCode.trim() : null)
       .input("CategoryCode", sql.NVarChar, trimmedCategory)
@@ -110,6 +109,8 @@ router.post("/", async (req, res) => {
       .input("ToSizeCode", sql.NVarChar, ToSizeCode ? ToSizeCode.trim() : null)
       .input("ReOrderLevel", sql.Decimal(18, 2), ReOrderLevel ? parseFloat(ReOrderLevel) : 0)
       .input("Remarks", sql.NVarChar, Remarks ? Remarks.trim() : null)
+      .input("CreateUser", sql.NVarChar, currentUser ? String(currentUser).substring(0, 50) : null)
+      .input("ModifyUser", sql.NVarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(query);
 
     res.json({ success: true, message: "ReOrder detail saved sucssfully." });
@@ -162,6 +163,7 @@ router.put("/", async (req, res) => {
     const origCategory = OriginalCategoryCode !== undefined ? (OriginalCategoryCode || '').trim() : trimmedCategory;
     const origCatalogue = OriginalCatalogueCode !== undefined ? (OriginalCatalogueCode || '').trim() : trimmedCatalogue;
 
+    const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
     const query = `
       UPDATE tblReOrderLevelMaster
       SET 
@@ -174,7 +176,7 @@ router.put("/", async (req, res) => {
         ToSizeCode = @ToSizeCode,
         ReOrderLevel = @ReOrderLevel,
         Remarks = @Remarks,
-        ModifyUser = 'sys',
+        ModifyUser = @ModifyUser,
         ModifyDate = GETDATE()
       WHERE 
         ISNULL(LocationCode, '') = @OrigLocationCode 
@@ -195,6 +197,7 @@ router.put("/", async (req, res) => {
       .input("ToSizeCode", sql.NVarChar, ToSizeCode ? ToSizeCode.trim() : null)
       .input("ReOrderLevel", sql.Decimal(18, 2), ReOrderLevel ? parseFloat(ReOrderLevel) : 0)
       .input("Remarks", sql.NVarChar, Remarks ? Remarks.trim() : null)
+      .input("ModifyUser", sql.NVarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(query);
 
     if (result.rowsAffected[0] === 0) {

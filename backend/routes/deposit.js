@@ -139,7 +139,7 @@ router.post(["/", "/save"], async (req, res) => {
       CreateUser
     } = req.body;
 
-    const user = CreateUser || "sys";
+    const user = req.headers['x-user-name'] || CreateUser || null;
     await transaction.begin();
 
     // Query Company Config
@@ -164,11 +164,11 @@ router.post(["/", "/save"], async (req, res) => {
         INSERT INTO tblDepositSave (
           DepositNo, DepositDate, CustomerCode, CustomerName, SalesmanCode, TotalAmount, DepositAmount,
           AmountPaid, Remarks, DepositUsed, InventoryCode, InventoryCode1, InventoryCode2,
-          CreateUser, CreateDate, ModifyUser, ModifyDate
+          CreateUser, CreateDate
         ) VALUES (
           @DepositNo, @DepositDate, @CustomerCode, @CustomerName, @SalesmanCode, @TotalAmount, @DepositAmount,
           0, @Remarks, 'N', @InventoryCode, @InventoryCode1, @InventoryCode2,
-          @CreateUser, GETDATE(), @CreateUser, GETDATE()
+          @CreateUser, GETDATE()
         )
       `;
 

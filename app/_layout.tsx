@@ -9,6 +9,45 @@ import { ThemeProvider as CustomThemeProvider } from '@/contexts/ThemeContext';
 import { UserPermissionProvider } from '@/contexts/UserPermissionContext';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { useThemeContext } from '@/contexts/ThemeContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { API_BASE_URL } from '@/constants/api';
+
+// Attach logged-in username header (x-user-name) to all API requests
+if (typeof globalThis !== 'undefined' && typeof globalThis.fetch === 'function' && !(globalThis as any).__smartgoldFetchPatched) {
+  (globalThis as any).__smartgoldFetchPatched = true;
+  const originalFetch = globalThis.fetch.bind(globalThis);
+  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url && url.startsWith(API_BASE_URL)) {
+      let username = '';
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const userStr = window.localStorage.getItem('user') || window.sessionStorage.getItem('user');
+          if (userStr) {
+            const uObj = JSON.parse(userStr);
+            username = (uObj.userCode || uObj.UserCode || uObj.userName || uObj.UserName || '').trim();
+          }
+        } catch (_) {}
+      } else {
+        try {
+          const userStr = await AsyncStorage.getItem('@logged_user');
+          if (userStr) {
+            const uObj = JSON.parse(userStr);
+            username = (uObj.userCode || uObj.UserCode || uObj.userName || uObj.UserName || '').trim();
+          }
+        } catch (_) {}
+      }
+      if (username) {
+        const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
+        if (!headers.has('x-user-name')) {
+          headers.set('x-user-name', username);
+        }
+        return originalFetch(input, { ...init, headers });
+      }
+    }
+    return originalFetch(input, init);
+  };
+}
 
 // Load Luxury Serif Fonts on Web (Cinzel & Playfair Display)
 if (typeof document !== 'undefined') {

@@ -71,13 +71,14 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "RefinerCode already exists." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
     const insertQuery = `
       INSERT INTO tblRefiner (
         RefinerCode, RefinerName, Type,
-        CreateUser, CreateDate, ModifyUser, ModifyDate
+        CreateUser, CreateDate
       ) VALUES (
         @RefinerCode, @RefinerName, @Type,
-        'ups', GETDATE(), 'ups', GETDATE()
+        @CreateUser, GETDATE()
       )
     `;
 
@@ -85,6 +86,7 @@ router.post("/", async (req, res) => {
       .input('RefinerCode', sql.VarChar, trimmedCode.substring(0, 50))
       .input('RefinerName', sql.VarChar, trimmedName ? trimmedName.substring(0, 100) : '')
       .input('Type', sql.VarChar, trimmedType ? trimmedType.substring(0, 50) : '')
+      .input('CreateUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(insertQuery);
 
     res.json({ success: true, message: "Saved Successfully!" });
@@ -116,11 +118,12 @@ router.put("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "Please enter Type !" });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
     const updateQuery = `
       UPDATE tblRefiner SET 
         RefinerName = @RefinerName,
         Type = @Type,
-        ModifyUser = 'sys',
+        ModifyUser = @ModifyUser,
         ModifyDate = GETDATE()
       WHERE RefinerCode = @RefinerCode
     `;
@@ -129,6 +132,7 @@ router.put("/", async (req, res) => {
       .input('RefinerCode', sql.VarChar, trimmedCode)
       .input('RefinerName', sql.VarChar, trimmedName ? trimmedName.substring(0, 100) : '')
       .input('Type', sql.VarChar, trimmedType ? trimmedType.substring(0, 50) : '')
+      .input('ModifyUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(updateQuery);
 
     if (result.rowsAffected[0] === 0) {

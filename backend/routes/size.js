@@ -71,13 +71,14 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "SizeCode already exists." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
     const insertQuery = `
       INSERT INTO tblSize (
         SizeCode, CategoryCode, SizeType, Remarks,
-        CreateUser, CreateDate, ModifyUser, ModifyDate
+        CreateUser, CreateDate
       ) VALUES (
         @SizeCode, @CategoryCode, @SizeType, @Remarks,
-        'sys', GETDATE(), 'sys', GETDATE()
+        @CreateUser, GETDATE()
       )
     `;
 
@@ -86,6 +87,7 @@ router.post("/", async (req, res) => {
       .input('CategoryCode', sql.VarChar, CategoryCode ? CategoryCode.substring(0, 50) : '')
       .input('SizeType', sql.VarChar, SizeType ? SizeType.substring(0, 50) : '')
       .input('Remarks', sql.VarChar, Remarks ? Remarks.substring(0, 255) : '')
+      .input('CreateUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(insertQuery);
 
     res.json({ success: true, message: "Size created successfully." });
@@ -103,12 +105,13 @@ router.put("/", async (req, res) => {
     
     if (!SizeCode) return res.status(400).json({ success: false, message: "SizeCode is required" });
 
+    const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
     const updateQuery = `
       UPDATE tblSize SET 
         CategoryCode = @CategoryCode,
         SizeType = @SizeType,
         Remarks = @Remarks,
-        ModifyUser = 'sys',
+        ModifyUser = @ModifyUser,
         ModifyDate = GETDATE()
       WHERE SizeCode = @SizeCode
     `;
@@ -118,6 +121,7 @@ router.put("/", async (req, res) => {
       .input('CategoryCode', sql.VarChar, CategoryCode ? CategoryCode.substring(0, 50) : '')
       .input('SizeType', sql.VarChar, SizeType ? SizeType.substring(0, 50) : '')
       .input('Remarks', sql.VarChar, Remarks ? Remarks.substring(0, 255) : '')
+      .input('ModifyUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(updateQuery);
 
     if (result.rowsAffected[0] === 0) {

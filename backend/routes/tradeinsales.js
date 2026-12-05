@@ -468,16 +468,16 @@ router.post("/save", async (req, res) => {
       .input("Amount", sql.Numeric(18, 4), parseFloat(salesAmount) || 0)
       .input("Remarks", sql.VarChar, (remarks || "").trim())
       .input("SalesmanCode", sql.VarChar, (salesmanCode || "").trim())
-      .input("CreateUser", sql.VarChar, (userId || "sys").trim())
+      .input("CreateUser", sql.VarChar, String(req.headers['x-user-name'] || "").trim())
       .query(`
         INSERT INTO tblTradeInSalesHeader (
           ReferenceNo, LocationCode, VendorCode, VendorName, Address1, Address2, Address3,
           CostPerGram, TotalWeight, TotalStoneWeight, TotalMC, TotalPCS, TotalGoldLoss, TotalCost,
-          Amount, Remarks, SalesmanCode, SalesDate, CreateUser, CreateDate, ModifyUser, ModifyDate
+          Amount, Remarks, SalesmanCode, SalesDate, CreateUser, CreateDate
         ) VALUES (
           @ReferenceNo, @LocationCode, @VendorCode, @VendorName, @Address1, @Address2, @Address3,
           @CostPerGram, @TotalWeight, @TotalStoneWeight, @TotalMC, @TotalPCS, @TotalGoldLoss, @TotalCost,
-          @Amount, @Remarks, @SalesmanCode, GETDATE(), @CreateUser, GETDATE(), @CreateUser, GETDATE()
+          @Amount, @Remarks, @SalesmanCode, GETDATE(), @CreateUser, GETDATE()
         )
       `);
 
@@ -502,16 +502,16 @@ router.post("/save", async (req, res) => {
         .input("ClassCode", sql.VarChar, (item.ClassCode || "").trim())
         .input("CatalogueCode", sql.VarChar, "TRADEIN")
         .input("Remarks", sql.VarChar, "TRADEIN")
-        .input("CreateUser", sql.VarChar, (userId || "sys").trim())
+        .input("CreateUser", sql.VarChar, String(req.headers['x-user-name'] || "").trim())
         .query(`
           INSERT INTO tblTradeinSalesDetail (
             ReferenceNo, InventoryCode, Description, DiamondDescription, Weight, StoneWeight,
             CostPerGram, MC, PCS, GoldLoss, TotalCost, CategoryCode, ClassCode, CatalogueCode,
-            Remarks, CreateUser, CreateDate, ModifyUser, ModifyDate
+            Remarks, CreateUser, CreateDate
           ) VALUES (
             @ReferenceNo, @InventoryCode, @Description, @DiamondDescription, @Weight, @StoneWeight,
             @CostPerGram, @MC, @PCS, @GoldLoss, @TotalCost, @CategoryCode, @ClassCode, @CatalogueCode,
-            @Remarks, @CreateUser, GETDATE(), @CreateUser, GETDATE()
+            @Remarks, @CreateUser, GETDATE()
           )
         `);
     }

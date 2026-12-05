@@ -321,9 +321,6 @@ const validateInventoryLine = (item: any, header: any, salesPCS: boolean = false
   if (!String(item.TrayId ?? '').trim()) {
     return { isValid: false, message: 'Tray Id Cannot be Blank ....' };
   }
-  if (item.SizeFactor && !String(item.SizeCode ?? '').trim()) {
-    return { isValid: false, message: 'SizeCode Cannot be Empty' };
-  }
   if (!String(item.InventoryDescription ?? '').trim() && !String(item.Description ?? '').trim()) {
     return { isValid: false, message: 'Description Cannot be Blank ....' };
   }
@@ -815,6 +812,7 @@ export default function DirectPurchaseScreen() {
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   // Toast notification
@@ -1868,6 +1866,7 @@ export default function DirectPurchaseScreen() {
 
   // Line Item Add / Update (Single Add workflow matching frmDirectPurchase.vb: validate, calculate, save to DB, advance InventoryCode)
   const handleAddOrUpdateDetail = async () => {
+    if (saving) return;
     // Sync CostPerGram from header if left blank and normalize string values
     const itemToValidate = {
       ...currentDetail,
@@ -1934,11 +1933,13 @@ export default function DirectPurchaseScreen() {
       ]);
 
       if (!res || !res.success) {
+        setSaving(false);
         showToast(res?.message || res?.error || 'Failed to save direct purchase', 'error');
         return;
       }
 
       setDetails(newDetailsList);
+      setSaving(false);
       if (selectedIndex !== null) {
         setSelectedIndex(null);
         showToast('Line item updated & saved successfully', 'success');
@@ -2014,10 +2015,11 @@ export default function DirectPurchaseScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
+          if (deleting) return;
+          setDeleting(true);
           try {
             // If the item exists in the backend under InvoiceNo, call backend delete
             if (headerState.InvoiceNo?.trim() && itemCode) {
-              setLoading(true);
               let uId = currentUserId;
               if (!uId) {
                 const u = await getLoggedInUser();
@@ -2030,7 +2032,6 @@ export default function DirectPurchaseScreen() {
                 uId,
                 headerState.SupplierCode
               );
-              setLoading(false);
               if (!delRes.success) {
                 showToast(delRes.message || 'Cannot delete item!', 'error');
                 return;
@@ -2043,8 +2044,9 @@ export default function DirectPurchaseScreen() {
             setCurrentDetail(getInitialDetailState());
             showToast('Item deleted successfully', 'success');
           } catch (err: any) {
-            setLoading(false);
             showToast(err.message || 'Error deleting item', 'error');
+          } finally {
+            setDeleting(false);
           }
         },
       },
@@ -3096,7 +3098,7 @@ export default function DirectPurchaseScreen() {
                       onBlur={async () => {
                         const size = String(currentDetail.SizeCode ?? '').trim();
                         if (currentDetail.SizeFactor && !size) {
-                          showToast('SizeCode Cannot be Empty', 'error');
+                          showToast('', 'error');
                           return;
                         }
                         if (size) {
@@ -3337,8 +3339,9 @@ export default function DirectPurchaseScreen() {
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={[styles.actionBtn, { backgroundColor: '#F9F2E2', borderColor: '#B8903B' }]}
+                  style={[styles.actionBtn, { backgroundColor: '#F9F2E2', borderColor: '#B8903B', opacity: saving ? 0.7 : 1 }]}
                   onPress={handleAddOrUpdateDetail}
+                  disabled={saving}
                 >
                   <ThemedText style={{ color: '#9E6D08', fontWeight: 'bold', fontSize: 10.5, textAlign: 'center' }}>
                     {selectedIndex !== null ? 'Update' : 'Add'}
@@ -3353,8 +3356,9 @@ export default function DirectPurchaseScreen() {
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={[styles.actionBtn, { backgroundColor: '#FFEBEE', borderColor: '#E57373' }]}
+                  style={[styles.actionBtn, { backgroundColor: '#FFEBEE', borderColor: '#E57373', opacity: deleting ? 0.7 : 1 }]}
                   onPress={handleDeleteDetail}
+                  disabled={deleting}
                 >
                   <ThemedText style={{ color: '#C62828', fontWeight: 'bold', fontSize: 10.5, textAlign: 'center' }}>Delete</ThemedText>
                 </TouchableOpacity>
@@ -4113,7 +4117,7 @@ export default function DirectPurchaseScreen() {
       </Modal>
 
       {/* ================= LOADING OVERLAY ================= */}
-      {loading && (
+      {(loading || saving || deleting) && (
         <View style={styles.loadingOverlay}>
           <ActivityIndicator size="large" color="#FFBD00" />
           <ThemedText style={{ color: '#FFF', marginTop: 10, fontWeight: 'bold' }}>Processing...</ThemedText>

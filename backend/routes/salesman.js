@@ -110,13 +110,14 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "Sort Order Already Exists." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
     const insertQuery = `
       INSERT INTO tblSalesMan (
         SalesManCode, SalesManName, Password, SalesManGroup, Remarks, SortOrder, ShowInReport, AllowSalesReturn,
-        CreateUser, CreateDate, ModifyUser, ModifyDate
+        CreateUser, CreateDate
       ) VALUES (
         @SalesManCode, @SalesManName, @Password, @SalesManGroup, @Remarks, @SortOrder, @ShowInReport, @AllowSalesReturn,
-        'ups', GETDATE(), 'ups', GETDATE()
+        @CreateUser, GETDATE()
       )
     `;
 
@@ -129,6 +130,7 @@ router.post("/", async (req, res) => {
       .input('SortOrder', sql.Int, nSortOrder)
       .input('ShowInReport', sql.Int, ShowInReport ? 1 : 0)
       .input('AllowSalesReturn', sql.Int, AllowSalesReturn ? 1 : 0)
+      .input('CreateUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(insertQuery);
 
     res.json({ success: true, message: "SalesMan detail saved sucssfully." });
@@ -178,6 +180,7 @@ router.put("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "Sort Order Already Exists." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
     const updateQuery = `
       UPDATE tblSalesMan SET 
         SalesManName = @SalesManName,
@@ -187,7 +190,7 @@ router.put("/", async (req, res) => {
         SortOrder = @SortOrder,
         ShowInReport = @ShowInReport,
         AllowSalesReturn = @AllowSalesReturn,
-        ModifyUser = 'sys',
+        ModifyUser = @ModifyUser,
         ModifyDate = GETDATE()
       WHERE UPPER(RTRIM(LTRIM(SalesManCode))) = UPPER(@SalesManCode)
     `;
@@ -201,6 +204,7 @@ router.put("/", async (req, res) => {
       .input('SortOrder', sql.Int, nSortOrder)
       .input('ShowInReport', sql.Int, ShowInReport ? 1 : 0)
       .input('AllowSalesReturn', sql.Int, AllowSalesReturn ? 1 : 0)
+      .input('ModifyUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(updateQuery);
 
     if (result.rowsAffected[0] === 0) {

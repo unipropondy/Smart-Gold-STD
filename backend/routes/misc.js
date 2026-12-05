@@ -211,18 +211,18 @@ router.post("/", async (req, res) => {
     const insertQuery = `
       INSERT INTO tblMisc (
         Type, VoucherNo, Date, Person, Amount, GSTPerc, GST, NetAmount, Weight, Remarks,
-        DateOfTransaction, CreateUser, CreateDate, ModifyUser, ModifyDate
+        DateOfTransaction, CreateUser, CreateDate
       ) VALUES (
         @Type, @VoucherNo, @Date, @Person, @Amount, @GSTPerc, @GST, @NetAmount, @Weight, @Remarks,
-        GETDATE(), @CreateUser, GETDATE(), @CreateUser, GETDATE()
+        GETDATE(), @CreateUser, GETDATE()
       );
 
       INSERT INTO tblMiscHistory (
         Type, VoucherNo, Date, Person, Amount, GSTPerc, GST, NetAmount, Weight, Remarks,
-        DateOfTransaction, CreateUser, CreateDate, ModifyUser, ModifyDate
+        DateOfTransaction, CreateUser, CreateDate
       ) VALUES (
         @Type, @VoucherNo, @Date, @Person, @Amount, @GSTPerc, @GST, @NetAmount, @Weight, @Remarks,
-        GETDATE(), @CreateUser, GETDATE(), @CreateUser, GETDATE()
+        GETDATE(), @CreateUser, GETDATE()
       );
     `;
 
@@ -275,7 +275,10 @@ router.put("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "Type, VoucherNo, and Amount are required fields." });
     }
 
-    const user = ModifyUser || "sys";
+    const user = req.headers['x-user-name'];
+    if (!user || !String(user).trim()) {
+      return res.status(401).json({ success: false, message: "Authenticated username is required." });
+    }
     const formattedDate = dateVal ? new Date(dateVal) : new Date();
 
     transaction = new sql.Transaction(pool);

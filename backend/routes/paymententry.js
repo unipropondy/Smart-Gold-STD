@@ -319,8 +319,8 @@ router.post('/save', async (req, res) => {
                             .input('LocationCode', sql.VarChar, locCode)
                             .query(`
                                 INSERT INTO tblPayModeDetail 
-                                (InvoiceNo, InvoiceDate, PayMode, Amount, Commision, SlipNo, SalesType, CreateUser, CreateDate, ModifyUser, ModifyDate, LocationCode, IsPaid) 
-                                VALUES (@InvoiceNo, @InvoiceDate, @PayMode, @Amount, 0, @SlipNo, @SalesType, @CreateUser, GETDATE(), @CreateUser, GETDATE(), @LocationCode, 1)
+                                (InvoiceNo, InvoiceDate, PayMode, Amount, Commision, SlipNo, SalesType, CreateUser, CreateDate, LocationCode, IsPaid) 
+                                VALUES (@InvoiceNo, @InvoiceDate, @PayMode, @Amount, 0, @SlipNo, @SalesType, @CreateUser, GETDATE(), @LocationCode, 1)
                             `);
                     }
                 }
@@ -378,7 +378,7 @@ router.post('/save', async (req, res) => {
             const numGst = parseFloat(String(rawGstAmount)) || 0;
             const numNet = parseFloat(String(rawNetAmount)) || 0;
             const imgData = photo ? String(photo).trim() : null;
-            const cleanUser = String(sysUser || 'ADMIN').trim().substring(0, 20);
+            const cleanUser = sysUser ? String(sysUser).trim().substring(0, 20) : null;
 
             const etrsReq = new sql.Request(transaction);
             etrsReq.input('BillNo', sql.VarChar(20), cleanBillNo);

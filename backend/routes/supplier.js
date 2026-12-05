@@ -90,17 +90,18 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "SupplierCode already exists." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
     const insertQuery = `
       INSERT INTO tblSupplier (
         SupplierCode, SupplierName, Address1, Address2, Address3, Address4, 
         Phone1, Phone2, Mobile, Fax, eMail, Url, Terms, AccountType, 
         GLAccount1, GLAccount2, Remarks, GSTType, NRICNo, Gender, PassportNo, DOB,
-        CreateUser, CreateDate, ModifyUser, ModifyDate
+        CreateUser, CreateDate
       ) VALUES (
         @SupplierCode, @SupplierName, @Address1, @Address2, @Address3, @Address4, 
         @Phone1, @Phone2, @Mobile, @Fax, @eMail, @Url, @Terms, @AccountType, 
         @GLAccount1, @GLAccount2, @Remarks, @GSTType, @NRICNo, @Gender, @PassportNo, @DOB,
-        'sys', GETDATE(), 'sys', GETDATE()
+        @CreateUser, GETDATE()
       )
     `;
 
@@ -177,6 +178,7 @@ router.put("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "Terms should not be blank" });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
     const updateQuery = `
       UPDATE tblSupplier SET 
         SupplierName = @SupplierName,
@@ -200,7 +202,7 @@ router.put("/", async (req, res) => {
         Gender = @Gender,
         PassportNo = @PassportNo,
         DOB = @DOB,
-        ModifyUser = 'sys',
+        ModifyUser = @ModifyUser,
         ModifyDate = GETDATE()
       WHERE SupplierCode = @SupplierCode
     `;

@@ -363,17 +363,17 @@ router.post("/", async (req, res) => {
       ? String(NextInventoryCode).trim() 
       : String(FromInventoryCode).trim();
 
-    const currentUser = userId || 'sys';
+    const currentUser = req.headers['x-user-name'] || userId || null;
 
     const insertQuery = `
       INSERT INTO tblCategory (
         CategoryCode, CategoryName, ClassCode, InventoryPrefix, FromInventoryCode, 
         ToInventoryCode, NextInventoryCode, Remarks, SizeFactor, ShowInReceipt,
-        CreateUser, CreateDate, ModifyUser, ModifyDate
+        CreateUser, CreateDate
       ) VALUES (
         @CategoryCode, @CategoryName, @ClassCode, @InventoryPrefix, @FromInventoryCode,
         @ToInventoryCode, @NextInventoryCode, @Remarks, @SizeFactor, @ShowInReceipt,
-        @User, GETDATE(), @User, GETDATE()
+        @User, GETDATE()
       )
     `;
 
@@ -507,7 +507,7 @@ router.put("/", async (req, res) => {
       ? String(NextInventoryCode).trim() 
       : String(FromInventoryCode).trim();
 
-    const currentUser = userId || 'sys';
+    const currentUser = req.headers['x-user-name'] || userId || null;
 
     const updateQuery = `
       UPDATE tblCategory SET 

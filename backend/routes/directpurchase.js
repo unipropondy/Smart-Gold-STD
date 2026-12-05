@@ -603,16 +603,11 @@ router.post("/", async (req, res) => {
     const hasSP = (name) => existingSPs.includes(name.toLowerCase());
 
     transaction = new sql.Transaction(pool);
-    const sysUser = (
-      userId ||
-      header.userId ||
-      header.CreateUser ||
-      header.CreatedBy ||
-      header.ModifyUser ||
-      header.ModifiedBy ||
-      req.headers['x-user-id'] ||
-      "SYSTEM"
-    ).toString().trim();
+    const rawUser = req.headers['x-user-name'];
+    if (!rawUser || !String(rawUser).trim()) {
+      return res.status(401).json({ success: false, message: "Authenticated username is required." });
+    }
+    const sysUser = String(rawUser).trim();
     const curDate = new Date();
 
     await transaction.begin();

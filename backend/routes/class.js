@@ -66,16 +66,17 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "ClassCode already exists." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
     const insertQuery = `
       INSERT INTO tblClass (
         ClassCode, ClassName, SalesType, PurchaseType, GoldLoss, 
         DisplayCost, GoldBarCode, Remarks, Rate, MCDiscount,
-        CreateUser, CreateDate, ModifyUser, ModifyDate
+        CreateUser, CreateDate
       ) 
       VALUES (
         @ClassCode, @ClassName, @SalesType, @PurchaseType, @GoldLoss, 
         @DisplayCost, @GoldBarCode, @Remarks, @Rate, @MCDiscount,
-        'sys', GETDATE(), 'sys', GETDATE()
+        @CreateUser, GETDATE()
       )
     `;
     await pool.request()
@@ -89,6 +90,7 @@ router.post("/", async (req, res) => {
       .input('Remarks', sql.VarChar, Remarks || '')
       .input('Rate', sql.Decimal(18, 2), Rate || 0)
       .input('MCDiscount', sql.Decimal(18, 2), MCDiscount || 0)
+      .input('CreateUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(insertQuery);
 
     res.status(201).json({ success: true, message: "Class created successfully" });
@@ -109,6 +111,7 @@ router.put("/:id", async (req, res) => {
       return res.status(400).json({ success: false, message: "ClassCode and ClassName are required." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
     const updateQuery = `
       UPDATE tblClass 
       SET 
@@ -122,7 +125,7 @@ router.put("/:id", async (req, res) => {
         Remarks = @Remarks,
         Rate = @Rate,
         MCDiscount = @MCDiscount,
-        ModifyUser = 'sys',
+        ModifyUser = @ModifyUser,
         ModifyDate = GETDATE()
       WHERE ClassCode = @OldClassCode
     `;
@@ -137,6 +140,7 @@ router.put("/:id", async (req, res) => {
       .input('Remarks', sql.VarChar, Remarks || '')
       .input('Rate', sql.Decimal(18, 2), Rate || 0)
       .input('MCDiscount', sql.Decimal(18, 2), MCDiscount || 0)
+      .input('ModifyUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .input('OldClassCode', sql.VarChar, oldClassCode)
       .query(updateQuery);
 

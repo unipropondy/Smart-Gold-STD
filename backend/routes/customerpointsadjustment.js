@@ -86,13 +86,14 @@ router.post("/", async (req, res) => {
     const insertQuery = `
       INSERT INTO tblCustomersPointAdjustment (
         CustomerCode, CustomerName, CustomerType, PreviousPoints, 
-        AdjustmentPoints, CreateUser, CreateDate, ModifyUser, ModifyDate, InvoiceNo
+        AdjustmentPoints, CreateUser, CreateDate, InvoiceNo
       ) VALUES (
         @CustomerCode, @CustomerName, @CustomerType, @PreviousPoints, 
-        @AdjustmentPoints, 'sys', GETDATE(), 'sys', GETDATE(), @InvoiceNo
+        @AdjustmentPoints, @CreateUser, GETDATE(), @InvoiceNo
       )
     `;
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
     await pool.request()
       .input('CustomerCode', sql.VarChar, CustomerCode)
       .input('CustomerName', sql.VarChar, CustomerName || '')
@@ -100,6 +101,8 @@ router.post("/", async (req, res) => {
       .input('PreviousPoints', sql.Decimal(18,2), PreviousPoints || 0)
       .input('AdjustmentPoints', sql.Decimal(18,2), AdjustmentPoints)
       .input('InvoiceNo', sql.VarChar, InvoiceNo)
+      .input('CreateUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
+      .input('ModifyUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(insertQuery);
 
     res.json({ success: true, message: "Customer detail saved successfully." });

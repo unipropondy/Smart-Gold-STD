@@ -350,7 +350,11 @@ router.post("/", async (req, res) => {
     }
 
     const { JobSheetNo } = header;
-    const sysUser = userId || "SYSTEM";
+    const rawUser = req.headers['x-user-name'];
+    if (!rawUser || !String(rawUser).trim()) {
+      return res.status(401).json({ success: false, message: "Authenticated username is required." });
+    }
+    const sysUser = String(rawUser).trim();
     const curDate = new Date();
 
     await transaction.begin();

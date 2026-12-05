@@ -138,7 +138,8 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "InvoiceNo is required" });
     }
 
-    const sysUser = (userId || "sys").substring(0, 10);
+    const currentUser = req.headers['x-user-name'] || userId || null;
+    const sysUser = currentUser ? String(currentUser).substring(0, 10) : null;
     const curDate = new Date();
     const formattedInvDate = header.InvoiceDate ? new Date(header.InvoiceDate) : curDate;
 
@@ -189,7 +190,7 @@ router.post("/", async (req, res) => {
           TradeInAmt = @TradeInAmt,
           Remarks = @Remarks,
           ModifyUser = @User,
-          ModifyDate = @Date
+          ModifyDate = GETDATE()
         WHERE InvoiceNo = @InvoiceNo
       `);
 
@@ -207,11 +208,11 @@ router.post("/", async (req, res) => {
         INSERT INTO tblSalesHeader (
           InvoiceNo, InvoiceDate, LocationCode, CustomerCode, CustomerName, SalesManCode, SalesType, 
           TotalWeight, TotalStoneWeight, TotalPCS, GST, NetTotal, InsAgreementNo, TradeInAmt, Remarks, 
-          CreateUser, CreateDate, ModifyUser, ModifyDate
+          CreateUser, CreateDate
         ) VALUES (
           @InvoiceNo, @InvoiceDate, @LocationCode, @CustomerCode, @CustomerName, @SalesManCode, @SalesType, 
           @TotalWeight, @TotalStoneWeight, @TotalPCS, @GST, @NetTotal, @InsAgreementNo, @TradeInAmt, @Remarks, 
-          @User, @Date, @User, @Date
+          @User, GETDATE()
         )
       `);
 

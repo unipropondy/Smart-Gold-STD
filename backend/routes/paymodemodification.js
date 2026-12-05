@@ -351,7 +351,8 @@ router.post("/save", async (req, res) => {
     pool = await getPool(req);
     transaction = new sql.Transaction(pool);
 
-    const sysUser = (userId || "sys").substring(0, 10);
+    const currentUser = req.headers['x-user-name'] || userId || null;
+    const sysUser = currentUser ? String(currentUser).substring(0, 10) : null;
     const curDate = new Date();
 
     // Check if invoice exists and get original header info
@@ -382,12 +383,11 @@ router.post("/save", async (req, res) => {
       .input("Remarks", sql.VarChar, (remarks || "").substring(0, 255))
       .input("SalesManCode", sql.VarChar, (salesmanCode || "").substring(0, 50))
       .input("ModifyUser", sql.VarChar, sysUser)
-      .input("ModifyDate", sql.SmallDateTime, curDate)
       .query(`
         UPDATE tblSalesHeader 
         SET Remarks = @Remarks, 
             ModifyUser = @ModifyUser, 
-            ModifyDate = @ModifyDate 
+            ModifyDate = GETDATE() 
         WHERE InvoiceNo = @InvoiceNo
       `);
 

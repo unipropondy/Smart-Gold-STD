@@ -500,7 +500,7 @@ router.post("/save", async (req, res) => {
       .input("CustomerCode", sql.VarChar, customerCode || "")
       .input("MemberCode", sql.VarChar, memberCode || "")
       .input("CustomerName", sql.VarChar, customerName || "")
-      .input("UserId", sql.VarChar, userId || "SYS")
+      .input("UserId", sql.VarChar, req.headers['x-user-name'] || userId || null)
       .query(`
         EXEC sp_SalesReturnHeader 
           @LocationCode, @InvoiceNo, @TotalWeight, @ReturnQty, @ReturnTotal, 
@@ -546,7 +546,7 @@ router.post("/save", async (req, res) => {
         .input("SalesmanCode", sql.VarChar, salesmanCode || "")
         .input("InvoiceNo", sql.VarChar, billNo || "")
         .input("LocationCode", sql.VarChar, locationCode || "HQ")
-        .input("UserId", sql.VarChar, userId || "SYS")
+        .input("UserId", sql.VarChar, req.headers['x-user-name'] || userId || null)
         .query(`
           EXEC sp_SalesReturnDetail 
             @ReturnNo, @InventoryCode, @Description, @Weight, @PCS, @TotalCost,
@@ -562,7 +562,7 @@ router.post("/save", async (req, res) => {
       .input("CustomerCode", sql.VarChar, customerCode || "")
       .input("Amount", sql.Numeric(18, 4), netAmount || 0)
       .input("Mode", sql.VarChar, "DEPOSIT")
-      .input("UserId", sql.VarChar, userId || "SYS")
+      .input("UserId", sql.VarChar, req.headers['x-user-name'] || userId || null)
       .query(`
         EXEC sp_SalesReturnDeposit 
           @ReturnNo, @CustomerCode, @Amount, @Mode, @UserId

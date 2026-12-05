@@ -64,6 +64,9 @@ router.post("/", async (req, res) => {
       .input('Remarks', sql.VarChar, Remarks || '')
       .input('DateType', sql.VarChar, DateType || '');
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
+    request.input('AuditUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null);
+
     if (exists) {
       // UPDATE existing customer
       const updateQuery = `
@@ -76,6 +79,7 @@ router.post("/", async (req, res) => {
           NRICNo = @NRICNo,
           Remarks = @Remarks,
           DateType = @DateType,
+          ModifyUser = @AuditUser,
           ModifyDate = GETDATE()
         WHERE CustomerCode = @CustomerCode
       `;
@@ -86,10 +90,10 @@ router.post("/", async (req, res) => {
       const insertQuery = `
         INSERT INTO tblCustomer (
           CustomerCode, CustomerName, CustomerType, Mobile, eMail, 
-          NRICNo, Remarks, DateType, CreateUser, CreateDate, ModifyUser, ModifyDate
+          NRICNo, Remarks, DateType, CreateUser, CreateDate
         ) VALUES (
           @CustomerCode, @CustomerName, @CustomerType, @Mobile, @eMail,
-          @NRICNo, @Remarks, @DateType, 'sys', GETDATE(), 'sys', GETDATE()
+          @NRICNo, @Remarks, @DateType, @AuditUser, GETDATE()
         )
       `;
       await request.query(insertQuery);

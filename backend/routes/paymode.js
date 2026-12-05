@@ -89,13 +89,14 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "PayMode already exists." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
     const insertQuery = `
       INSERT INTO tblPaymode (
         PayMode, Position, Description, Commission, Active,
-        CreateUser, CreateDate, ModifyUser, ModifyDate
+        CreateUser, CreateDate
       ) VALUES (
         @PayMode, @Position, @Description, @Commission, @Active,
-        'ups', GETDATE(), 'ups', GETDATE()
+        @CreateUser, GETDATE()
       )
     `;
 
@@ -105,6 +106,7 @@ router.post("/", async (req, res) => {
       .input('Description', sql.VarChar, trimmedDescription.substring(0, 100))
       .input('Commission', sql.Decimal(18, 2), parseFloat(trimmedCommission) || 0)
       .input('Active', sql.Int, Active ? 1 : 0)
+      .input('CreateUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(insertQuery);
 
     res.json({ success: true, message: "Pay Mode saved successfully!" });
@@ -151,13 +153,14 @@ router.put("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "Commision should be Numeric!" });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
     const updateQuery = `
       UPDATE tblPaymode SET 
         Position = @Position,
         Description = @Description,
         Commission = @Commission,
         Active = @Active,
-        ModifyUser = 'sys',
+        ModifyUser = @ModifyUser,
         ModifyDate = GETDATE()
       WHERE UPPER(RTRIM(LTRIM(PayMode))) = UPPER(@PayMode)
     `;
@@ -168,6 +171,7 @@ router.put("/", async (req, res) => {
       .input('Description', sql.VarChar, trimmedDescription.substring(0, 100))
       .input('Commission', sql.Decimal(18, 2), parseFloat(trimmedCommission) || 0)
       .input('Active', sql.Int, Active ? 1 : 0)
+      .input('ModifyUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(updateQuery);
 
     if (result.rowsAffected[0] === 0) {

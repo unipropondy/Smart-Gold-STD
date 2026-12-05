@@ -58,19 +58,21 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "UserGroupCode already exists." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
     const insertQuery = `
       INSERT INTO tblusergroup (
         UserGroupCode, UserGroupName,
-        CreateUser, CreateDate, ModifyUser, ModifyDate
+        CreateUser, CreateDate
       ) VALUES (
         @UserGroupCode, @UserGroupName,
-        'ups', GETDATE(), 'ups', GETDATE()
+        @CreateUser, GETDATE()
       )
     `;
 
     await pool.request()
       .input('UserGroupCode', sql.VarChar, UserGroupCode.substring(0, 50))
       .input('UserGroupName', sql.VarChar, UserGroupName ? UserGroupName.substring(0, 100) : '')
+      .input('CreateUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(insertQuery);
 
     res.json({ success: true, message: "User Group created successfully." });
@@ -88,10 +90,11 @@ router.put("/", async (req, res) => {
     
     if (!UserGroupCode) return res.status(400).json({ success: false, message: "User Group Code is required" });
 
+    const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
     const updateQuery = `
       UPDATE tblusergroup SET 
         UserGroupName = @UserGroupName,
-        ModifyUser = 'sys',
+        ModifyUser = @ModifyUser,
         ModifyDate = GETDATE()
       WHERE UserGroupCode = @UserGroupCode
     `;
@@ -99,6 +102,7 @@ router.put("/", async (req, res) => {
     const result = await pool.request()
       .input('UserGroupCode', sql.VarChar, UserGroupCode)
       .input('UserGroupName', sql.VarChar, UserGroupName ? UserGroupName.substring(0, 100) : '')
+      .input('ModifyUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(updateQuery);
 
     if (result.rowsAffected[0] === 0) {

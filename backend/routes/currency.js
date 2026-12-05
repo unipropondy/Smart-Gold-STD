@@ -128,6 +128,7 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "Currency Code already exists" });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
     const query = `
       INSERT INTO tblCurrency (
         CurrencyCode, 
@@ -135,18 +136,14 @@ router.post("/", async (req, res) => {
         CurrencyRate, 
         Remarks,
         CreateUser,
-        CreateDate,
-        ModifyUser,
-        ModifyDate
+        CreateDate
       )
       VALUES (
         @CurrencyCode, 
         @CurrencyName, 
         @CurrencyRate, 
         @Remarks,
-        'sys',
-        GETDATE(),
-        'sys',
+        @CreateUser,
         GETDATE()
       )
     `;
@@ -156,6 +153,7 @@ router.post("/", async (req, res) => {
       .input("CurrencyName", sql.VarChar, trimmedName || null)
       .input("CurrencyRate", sql.Decimal(18, 8), parseFloat(trimmedRate))
       .input("Remarks", sql.VarChar, Remarks ? Remarks.trim() : null)
+      .input("CreateUser", sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(query);
 
     res.json({ success: true, message: "Saved Successfully!" });
@@ -190,13 +188,14 @@ router.put("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "Please enter numeric value to Rate !" });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
     const query = `
       UPDATE tblCurrency
       SET 
         CurrencyName = @CurrencyName,
         CurrencyRate = @CurrencyRate,
         Remarks = @Remarks,
-        ModifyUser = 'sys',
+        ModifyUser = @ModifyUser,
         ModifyDate = GETDATE()
       WHERE 
         CurrencyCode = @CurrencyCode
@@ -207,6 +206,7 @@ router.put("/", async (req, res) => {
       .input("CurrencyName", sql.VarChar, trimmedName || null)
       .input("CurrencyRate", sql.Decimal(18, 8), parseFloat(trimmedRate))
       .input("Remarks", sql.VarChar, Remarks ? Remarks.trim() : null)
+      .input("ModifyUser", sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(query);
 
     if (result.rowsAffected[0] === 0) {

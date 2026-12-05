@@ -131,13 +131,14 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "TrayID already exists." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
     const insertQuery = `
       INSERT INTO tblTrayMaster (
         TrayID, TrayName, TrayGroup, SalesManID, SalesManName, IsCustomerTray,
-        CreateUser, CreateDate, ModifyUser, ModifyDate
+        CreateUser, CreateDate
       ) VALUES (
         @TrayID, @TrayName, @TrayGroup, @SalesManID, @SalesManName, @IsCustomerTray,
-        'sys', GETDATE(), 'sys', GETDATE()
+        @CreateUser, GETDATE()
       )
     `;
 
@@ -148,6 +149,7 @@ router.post("/", async (req, res) => {
       .input('SalesManID', sql.VarChar, SalesManID.trim().substring(0, 50))
       .input('SalesManName', sql.VarChar, SalesManName.trim().substring(0, 100))
       .input('IsCustomerTray', sql.VarChar, IsCustomerTray ? IsCustomerTray.substring(0, 1) : 'N')
+      .input('CreateUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(insertQuery);
 
     res.json({ success: true, message: "Tray detail saved sucssfully." });
@@ -180,6 +182,7 @@ router.put("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "TrayGroup should not be blank." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
     const updateQuery = `
       UPDATE tblTrayMaster SET 
         TrayName = @TrayName,
@@ -187,7 +190,7 @@ router.put("/", async (req, res) => {
         SalesManID = @SalesManID,
         SalesManName = @SalesManName,
         IsCustomerTray = @IsCustomerTray,
-        ModifyUser = 'sys',
+        ModifyUser = @ModifyUser,
         ModifyDate = GETDATE()
       WHERE RTRIM(LTRIM(TrayID)) = RTRIM(LTRIM(@TrayID))
     `;
@@ -199,6 +202,7 @@ router.put("/", async (req, res) => {
       .input('SalesManID', sql.VarChar, SalesManID.trim().substring(0, 50))
       .input('SalesManName', sql.VarChar, SalesManName.trim().substring(0, 100))
       .input('IsCustomerTray', sql.VarChar, IsCustomerTray ? IsCustomerTray.substring(0, 1) : 'N')
+      .input('ModifyUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(updateQuery);
 
     if (result.rowsAffected[0] === 0) {

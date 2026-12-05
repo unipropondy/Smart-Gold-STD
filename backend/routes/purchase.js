@@ -187,7 +187,7 @@ router.post("/", async (req, res) => {
       }
     }
 
-    const sysUser = userId || "SYSTEM";
+    const sysUser = req.headers['x-user-name'] || userId || null;
     const curDate = new Date();
     const purchaseBillNo = header.PurchaseBillNo.trim();
 

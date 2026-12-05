@@ -102,7 +102,8 @@ router.post("/save", async (req, res) => {
       return res.status(400).json({ success: false, message: "Please enter at least one amount before saving!" });
     }
 
-    const sysUser = (userId || "sys").substring(0, 10);
+    const currentUser = req.headers['x-user-name'] || userId || null;
+    const sysUser = currentUser ? String(currentUser).substring(0, 10) : null;
 
     // Check if record exists
     const checkRes = await pool.request()

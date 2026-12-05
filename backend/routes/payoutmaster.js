@@ -67,13 +67,14 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "Code already exists." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
     const insertQuery = `
       INSERT INTO tblPayOutMaster (
         Code, Description, Remarks,
-        CreateUser, CreateDate, ModifyUser, ModifyDate
+        CreateUser, CreateDate
       ) VALUES (
         @Code, @Description, @Remarks,
-        'sys', GETDATE(), 'sys', GETDATE()
+        @CreateUser, GETDATE()
       )
     `;
 
@@ -81,6 +82,7 @@ router.post("/", async (req, res) => {
       .input('Code', sql.VarChar, Code.substring(0, 50))
       .input('Description', sql.VarChar, Description ? Description.substring(0, 255) : '')
       .input('Remarks', sql.VarChar, Remarks ? Remarks.substring(0, 255) : '')
+      .input('CreateUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(insertQuery);
 
     res.json({ success: true, message: "Payout Master created successfully." });
@@ -98,11 +100,12 @@ router.put("/", async (req, res) => {
     
     if (!Code) return res.status(400).json({ success: false, message: "Code is required" });
 
+    const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
     const updateQuery = `
       UPDATE tblPayOutMaster SET 
         Description = @Description,
         Remarks = @Remarks,
-        ModifyUser = 'sys',
+        ModifyUser = @ModifyUser,
         ModifyDate = GETDATE()
       WHERE Code = @Code
     `;
@@ -111,6 +114,7 @@ router.put("/", async (req, res) => {
       .input('Code', sql.VarChar, Code.substring(0, 50))
       .input('Description', sql.VarChar, Description ? Description.substring(0, 255) : '')
       .input('Remarks', sql.VarChar, Remarks ? Remarks.substring(0, 255) : '')
+      .input('ModifyUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(updateQuery);
 
     if (result.rowsAffected[0] === 0) {

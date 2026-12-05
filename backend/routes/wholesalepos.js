@@ -597,7 +597,6 @@ router.post("/", async (req, res) => {
       .input("TotalCost", sql.Decimal(18, 4), totalCost)
       .input("Remarks", sql.VarChar(50), remarks)
       .input("CreateUser", sql.VarChar(20), sysUser.substring(0, 20))
-      .input("CreateDate", sql.DateTime, curDate)
       .query(`
         INSERT INTO tblSalesHeader (
           InvoiceNo, InvoiceDate, CompanyCode, LocationCode, TerminalCode,
@@ -610,7 +609,7 @@ router.post("/", async (req, res) => {
           @CustomerCode, @CustomerName, @Address1, @Address2, @Address3,
           @SalesManCode, @SalesType, @TotalWeight, @TotalStoneWeight, @TotalGoldLoss,
           @TotalSMC, @TotalPCS, @GST, @GSTType, @NetTotal, @TotalValue, @TotalCost, @Remarks,
-          @CreateUser, @CreateDate
+          @CreateUser, GETDATE()
         )
       `);
 

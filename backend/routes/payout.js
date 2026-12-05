@@ -96,10 +96,10 @@ router.post("/save", async (req, res) => {
       .query(`
         INSERT INTO tblPayModeDetail (
           InvoiceNo, InvoiceDate, PayMode, Amount, Commision, SlipNo,
-          CreateUser, CreateDate, ModifyUser, ModifyDate, LocationCode, SalesType, IsPaid
+          CreateUser, CreateDate, LocationCode, SalesType, IsPaid
         ) VALUES (
           @InvoiceNo, GETDATE(), @PayMode, @Amount, 0, '',
-          @CreateUser, GETDATE(), @CreateUser, GETDATE(), @LocationCode, 'PAYOUT', 1
+          @CreateUser, GETDATE(), @LocationCode, 'PAYOUT', 1
         )
       `);
 

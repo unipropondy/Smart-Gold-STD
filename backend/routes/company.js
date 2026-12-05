@@ -44,7 +44,9 @@ router.post("/", async (req, res) => {
     if (body.UseSalesQty === undefined) body.UseSalesQty = '';
     if (body.Rental === undefined) body.Rental = 0;
 
-    const fieldsToInsert = Object.keys(body).filter(k => body[k] !== undefined && body[k] !== '');
+    const currentUser = req.headers['x-user-name'] || body.CreateUser || body.ModifyUser || null;
+    const auditFields = ['CreateUser', 'CreateDate', 'ModifyUser', 'ModifyDate'];
+    const fieldsToInsert = Object.keys(body).filter(k => !auditFields.includes(k) && body[k] !== undefined && body[k] !== '');
     
     // Explicitly add fields that were provided as defaults but might be empty strings
     if (!fieldsToInsert.includes('UseSalesQty')) fieldsToInsert.push('UseSalesQty');
@@ -53,9 +55,10 @@ router.post("/", async (req, res) => {
     fieldsToInsert.forEach(key => {
       request.input(key, body[key]);
     });
+    request.input('CreateUser', currentUser);
 
-    const columns = fieldsToInsert.map(k => `[${k}]`).join(", ");
-    const values = fieldsToInsert.map(k => `@${k}`).join(", ");
+    const columns = [...fieldsToInsert.map(k => `[${k}]`), '[CreateUser]', '[CreateDate]'].join(", ");
+    const values = [...fieldsToInsert.map(k => `@${k}`), '@CreateUser', 'GETDATE()'].join(", ");
     
     const query = `INSERT INTO tblCompany (${columns}) VALUES (${values})`;
     await request.query(query);
@@ -82,18 +85,20 @@ router.put("/:id", async (req, res) => {
       return res.status(404).json({ success: false, message: "Company not found" });
     }
 
-    const excludedFields = ['CompanyID'];
+    const currentUser = req.headers['x-user-name'] || body.ModifyUser || null;
+    const excludedFields = ['CompanyID', 'CreateUser', 'CreateDate', 'ModifyUser', 'ModifyDate'];
     const fieldsToUpdate = Object.keys(body).filter(k => !excludedFields.includes(k) && body[k] !== undefined);
 
     fieldsToUpdate.forEach(key => {
       request.input(key, body[key] === '' ? null : body[key]);
     });
+    request.input('ModifyUser', currentUser);
 
-    if (fieldsToUpdate.length === 0) {
-      return res.json({ success: true, message: "No fields to update" });
-    }
-
-    const setClauses = fieldsToUpdate.map(k => `[${k}] = @${k}`).join(", ");
+    const setClauses = [
+      ...fieldsToUpdate.map(k => `[${k}] = @${k}`),
+      '[ModifyUser] = @ModifyUser',
+      '[ModifyDate] = GETDATE()'
+    ].join(", ");
     const query = `UPDATE tblCompany SET ${setClauses} WHERE CompanyID = @id`;
     
     await request.query(query);

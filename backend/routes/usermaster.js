@@ -89,13 +89,14 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "UserCode already exists." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
     const insertQuery = `
       INSERT INTO tblUserMaster (
         UserCode, UserName, UserGroupCode, ExpiryDate, DaysOfWarning, Admin,
-        CreateUser, CreateDate, ModifyUser, ModifyDate
+        CreateUser, CreateDate
       ) VALUES (
         @UserCode, @UserName, @UserGroupCode, @ExpiryDate, @DaysOfWarning, 0,
-        'ups', GETDATE(), 'ups', GETDATE()
+        @CreateUser, GETDATE()
       )
     `;
 
@@ -105,6 +106,7 @@ router.post("/", async (req, res) => {
       .input('UserGroupCode', sql.VarChar, UserGroupCode ? UserGroupCode.substring(0, 6) : null)
       .input('ExpiryDate', sql.DateTime, ExpiryDate ? new Date(ExpiryDate) : null)
       .input('DaysOfWarning', sql.SmallInt, parseInt(DaysOfWarning) || 0)
+      .input('CreateUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 10) : null)
       .query(insertQuery);
 
     res.json({ success: true, message: "User Master created successfully." });
@@ -122,13 +124,14 @@ router.put("/", async (req, res) => {
     
     if (!UserCode) return res.status(400).json({ success: false, message: "User Code is required" });
 
+    const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
     const updateQuery = `
       UPDATE tblUserMaster SET 
         UserName = @UserName,
         UserGroupCode = @UserGroupCode,
         ExpiryDate = @ExpiryDate,
         DaysOfWarning = @DaysOfWarning,
-        ModifyUser = 'sys',
+        ModifyUser = @ModifyUser,
         ModifyDate = GETDATE()
       WHERE UserCode = @UserCode
     `;
@@ -138,6 +141,7 @@ router.put("/", async (req, res) => {
       .input('UserName', sql.VarChar, UserName ? UserName.substring(0, 50) : '')
       .input('UserGroupCode', sql.VarChar, UserGroupCode ? UserGroupCode.substring(0, 6) : null)
       .input('ExpiryDate', sql.DateTime, ExpiryDate ? new Date(ExpiryDate) : null)
+      .input('ModifyUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 10) : null)
       .input('DaysOfWarning', sql.SmallInt, parseInt(DaysOfWarning) || 0)
       .query(updateQuery);
 

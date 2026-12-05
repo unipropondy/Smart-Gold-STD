@@ -47,6 +47,7 @@ export default function ClassScreen() {
   const [mcDiscount, setMcDiscount] = useState('0');
 
   const [saving, setSaving] = useState(false);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   const inputBg = isDark ? '#222' : '#F5F5F5';
 
@@ -58,11 +59,11 @@ export default function ClassScreen() {
       if (json.success) {
         setData(json.data);
       } else {
-        Alert.alert("Error", json.message || "Failed to fetch classes");
+        showError(json.message || "Failed to fetch classes");
       }
     } catch (err) {
       console.error(err);
-      Alert.alert("Error", "Network error connecting to API");
+      showError("Network error connecting to API");
     } finally {
       setLoading(false);
     }
@@ -91,17 +92,8 @@ export default function ClassScreen() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (Platform.OS === 'web') {
-      if (window.confirm("Are you sure you want to delete this class?")) {
-        performDelete(id);
-      }
-    } else {
-      Alert.alert("Confirm Delete", "Are you sure you want to delete this class?", [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete", style: "destructive", onPress: () => performDelete(id) }
-      ]);
-    }
+  const handleDelete = (id: string) => {
+    setDeleteConfirmId(id);
   };
 
   const handleSave = async () => {
@@ -420,6 +412,38 @@ export default function ClassScreen() {
               </TouchableOpacity>
               <TouchableOpacity style={[styles.saveBtn, { backgroundColor: '#D4AF37' }]} onPress={handleSave} disabled={saving}>
                 {saving ? <ActivityIndicator size="small" color="#FFF" /> : <Text style={styles.saveBtnText}>Save</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Delete Confirmation Modal */}
+      <Modal visible={!!deleteConfirmId} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: cardColor, borderColor, maxWidth: 400, padding: 24 }]}>
+            <ThemedText style={{ fontSize: 18, fontWeight: 'bold', color: textColor, marginBottom: 10 }}>
+              Confirm Delete
+            </ThemedText>
+            <ThemedText style={{ fontSize: 14, color: subtitleColor, marginBottom: 20 }}>
+              Are you sure you want to delete Class {deleteConfirmId}?
+            </ThemedText>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 12 }}>
+              <TouchableOpacity
+                style={[styles.cancelBtn, { borderWidth: 1, borderColor, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 16 }]}
+                onPress={() => setDeleteConfirmId(null)}
+              >
+                <ThemedText style={{ color: subtitleColor, fontWeight: '600' }}>Cancel</ThemedText>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.saveBtn, { backgroundColor: '#F44336', paddingVertical: 8, paddingHorizontal: 16, minWidth: 80 }]}
+                onPress={() => {
+                  const id = deleteConfirmId;
+                  setDeleteConfirmId(null);
+                  if (id) performDelete(id);
+                }}
+              >
+                <ThemedText style={{ color: '#FFF', fontWeight: 'bold' }}>Delete</ThemedText>
               </TouchableOpacity>
             </View>
           </View>

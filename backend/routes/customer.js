@@ -276,7 +276,7 @@ router.post("/", async (req, res) => {
           DOA = @DOA,
           DateType = @DateType,
           CustomerImageName = ISNULL(@CustomerImageName, CustomerImageName),
-          ModifyUser = 'sys',
+          ModifyUser = @ModifyUser,
           ModifyDate = GETDATE()
         WHERE RTRIM(CustomerCode) = RTRIM(@CustomerCode)
       `;
@@ -306,6 +306,8 @@ router.post("/", async (req, res) => {
 
       request.input('DOB', sql.DateTime, DOB ? new Date(DOB) : null);
       request.input('DOA', sql.DateTime, DOA ? new Date(DOA) : null);
+      const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
+      request.input('ModifyUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null);
 
       await request.query(updateQuery);
       return res.json({ success: true, message: "Customer updated successfully.", customerCode: code });
@@ -317,12 +319,12 @@ router.post("/", async (req, res) => {
         CustomerCode, CustomerName, CustomerType, Address1, Address2, Address3, Address4, 
         Phone1, Phone2, Mobile, Fax, eMail, Url, AccountType, 
         GLAccount1, Remarks, NRICNo, Gender, PassportNo, DOB, DOA, DateType,
-        CustomerImageName, CreateUser, CreateDate, ModifyUser, ModifyDate
+        CustomerImageName, CreateUser, CreateDate
       ) VALUES (
         @CustomerCode, @CustomerName, @CustomerType, @Address1, @Address2, @Address3, @Address4, 
         @Phone1, @Phone2, @Mobile, @Fax, @eMail, @Url, @AccountType, 
         @GLAccount1, @Remarks, @NRICNo, @Gender, @PassportNo, @DOB, @DOA, @DateType,
-        @CustomerImageName, 'sys', GETDATE(), 'sys', GETDATE()
+        @CustomerImageName, @CreateUser, GETDATE()
       )
     `;
 
@@ -351,6 +353,9 @@ router.post("/", async (req, res) => {
 
     request.input('DOB', sql.DateTime, DOB && DOB.trim ? (DOB.trim() ? new Date(DOB.trim()) : null) : (DOB ? new Date(DOB) : null));
     request.input('DOA', sql.DateTime, DOA && DOA.trim ? (DOA.trim() ? new Date(DOA.trim()) : null) : (DOA ? new Date(DOA) : null));
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
+    request.input('CreateUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null);
+    request.input('ModifyUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null);
 
     await request.query(insertQuery);
 
@@ -456,6 +461,9 @@ const updateCustomerHandler = async (req, res) => {
 
     request.input('DOB', sql.DateTime, DOB && DOB.trim ? (DOB.trim() ? new Date(DOB.trim()) : null) : (DOB ? new Date(DOB) : null));
     request.input('DOA', sql.DateTime, DOA && DOA.trim ? (DOA.trim() ? new Date(DOA.trim()) : null) : (DOA ? new Date(DOA) : null));
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
+    request.input('CreateUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null);
+    request.input('ModifyUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null);
 
     const result = await request.query(updateQuery);
 

@@ -133,7 +133,8 @@ router.post("/batch", async (req, res) => {
     }
 
     const cleanGroup = String(UserGroupCode).trim();
-    const modUser = (userId || 'sys').substring(0, 10);
+    const currentUser = req.headers['x-user-name'] || userId || null;
+    const modUser = currentUser ? String(currentUser).substring(0, 10) : null;
     const toYorN = (val) => (val === 'Y' || val === '1' || val === true) ? 'Y' : 'N';
 
     await transaction.begin();
@@ -167,10 +168,10 @@ router.post("/batch", async (req, res) => {
         await saveReq.query(`
           INSERT INTO tblUserpermission (
             UserGroupCode, FormCode, AllowAdd, AllowUpdate, AllowDelete, AllowRead,
-            CreateUser, CreateDate, ModifyUser, ModifyDate
+            CreateUser, CreateDate
           ) VALUES (
             @UserGroupCode, @FormCode, 'N', 'N', 'N', @AllowRead,
-            @User, GETDATE(), @User, GETDATE()
+            @User, GETDATE()
           )
         `);
       }
@@ -199,7 +200,8 @@ router.post("/", async (req, res) => {
     const cleanGroup = String(UserGroupCode).trim();
     const cleanForm = String(FormCode).trim();
     const aRead = (AllowRead === 'Y' || AllowRead === true || AllowRead === '1') ? 'Y' : 'N';
-    const modUser = (userId || 'sys').substring(0, 10);
+    const currentUser = req.headers['x-user-name'] || userId || null;
+    const modUser = currentUser ? String(currentUser).substring(0, 10) : null;
 
     const checkResult = await pool.request()
       .input('UserGroupCode', sql.VarChar(50), cleanGroup)

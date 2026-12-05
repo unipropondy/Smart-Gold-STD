@@ -215,7 +215,11 @@ router.post("/save", async (req, res) => {
 
     const parsedPaymentDate = parseDateParam(PaymentDate);
     const parsedInvoiceDate = parseDateParam(InvoiceDate);
-    const sysUser = (CreateUser || "pos").substring(0, 10);
+    const rawUser = req.headers['x-user-name'];
+    if (!rawUser || !String(rawUser).trim()) {
+      throw new Error("Authenticated username (x-user-name) is required.");
+    }
+    const sysUser = String(rawUser).trim().substring(0, 10);
 
     // Insert payment detail matching:
     // INSERT into tblCreditSalespaymentdetail Values (txtPaymentNo, sPaymentDate, Val(txtAmount), txtRemarks, txtInvoiceNo, txtInvoiceDate, txtCustCode, cboPaymode, sUserID, Getdate(), sUserID, Getdate())
@@ -232,9 +236,9 @@ router.post("/save", async (req, res) => {
 
     await insertReq.query(`
       INSERT INTO tblCreditSalespaymentdetail (
-        PaymentNo, PaymentDate, PaymentAmount, Remarks, Invoiceno, InvoiceDate, CustCode, Paymode, CreateUser, CreateDate, ModifyUser, ModifyDate
+        PaymentNo, PaymentDate, PaymentAmount, Remarks, Invoiceno, InvoiceDate, CustCode, Paymode, CreateUser, CreateDate
       ) VALUES (
-        @PaymentNo, @PaymentDate, @PaymentAmount, @Remarks, @InvoiceNo, @InvoiceDate, @CustCode, @Paymode, @CreateUser, GETDATE(), @CreateUser, GETDATE()
+        @PaymentNo, @PaymentDate, @PaymentAmount, @Remarks, @InvoiceNo, @InvoiceDate, @CustCode, @Paymode, @CreateUser, GETDATE()
       )
     `);
 

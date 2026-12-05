@@ -213,13 +213,14 @@ router.post('/', async (req, res) => {
             return res.status(400).json({ success: false, message: "CatalogueCode already exists." });
         }
 
+        const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
         const query = `
             INSERT INTO tblCatalogue (
                 CatalogueCode, CatalogueName, CategoryCode, Remarks, IsActive,
-                CreateUser, CreateDate, ModifyUser, ModifyDate
+                CreateUser, CreateDate
             ) VALUES (
                 @CatalogueCode, @CatalogueName, @CategoryCode, @Remarks, @IsActive,
-                'sys', GETDATE(), 'sys', GETDATE()
+                @CreateUser, GETDATE()
             )
         `;
         await pool.request()
@@ -228,6 +229,7 @@ router.post('/', async (req, res) => {
             .input('CategoryCode', mssql.VarChar, CategoryCode.trim())
             .input('Remarks', mssql.VarChar, (Remarks || '').trim())
             .input('IsActive', mssql.Bit, IsActive !== false ? 1 : 0)
+            .input('CreateUser', mssql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
             .query(query);
 
         res.json({ success: true, message: "Catalogue detail saved sucssfully." });
@@ -262,13 +264,14 @@ router.put('/', async (req, res) => {
             return res.status(400).json({ success: false, message: "Pleae enter valid CatagoryCode." });
         }
 
+        const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
         const query = `
             UPDATE tblCatalogue SET
                 CatalogueName = @CatalogueName,
                 CategoryCode = @CategoryCode,
                 Remarks = @Remarks,
                 IsActive = @IsActive,
-                ModifyUser = 'sys',
+                ModifyUser = @ModifyUser,
                 ModifyDate = GETDATE()
             WHERE CatalogueCode = @CatalogueCode
         `;
@@ -278,6 +281,7 @@ router.put('/', async (req, res) => {
             .input('CategoryCode', mssql.VarChar, CategoryCode.trim())
             .input('Remarks', mssql.VarChar, (Remarks || '').trim())
             .input('IsActive', mssql.Bit, IsActive !== false ? 1 : 0)
+            .input('ModifyUser', mssql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
             .query(query);
 
         res.json({ success: true, message: "Catalogue detail saved sucssfully." });

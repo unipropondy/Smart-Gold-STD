@@ -193,7 +193,11 @@ router.post("/validate", async (req, res) => {
 router.put("/reports", async (req, res) => {
   try {
     const pool = req.pool;
-    const { reports = [], userId = "ADMIN" } = req.body;
+    const { reports = [] } = req.body;
+    const userId = req.headers['x-user-name'];
+    if (!userId || !String(userId).trim()) {
+      return res.status(401).json({ success: false, message: "Authenticated username is required." });
+    }
 
     for (const rep of reports) {
       const repReq = pool.request();

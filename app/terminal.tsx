@@ -54,6 +54,7 @@ export default function TerminalScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -166,16 +167,7 @@ export default function TerminalScreen() {
   };
 
   const handleDelete = (id: string) => {
-    if (Platform.OS === 'web') {
-      if (window.confirm(`Are you sure you want to delete Terminal ${id}?`)) {
-        executeDelete(id);
-      }
-    } else {
-      Alert.alert('Confirm Delete', `Are you sure you want to delete Terminal ${id}?`, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: () => executeDelete(id) },
-      ]);
-    }
+    setDeleteConfirmId(id);
   };
 
   const openAddModal = () => {
@@ -381,6 +373,38 @@ export default function TerminalScreen() {
               </TouchableOpacity>
             </View>
 
+          </View>
+        </View>
+      </Modal>
+
+      {/* Delete Confirmation Modal */}
+      <Modal visible={!!deleteConfirmId} transparent animationType="fade">
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
+          <View style={{ backgroundColor: cardColor, borderRadius: 12, padding: 24, width: '100%', maxWidth: 400, borderWidth: 1, borderColor }}>
+            <ThemedText style={{ fontSize: 18, fontWeight: 'bold', color: textColor, marginBottom: 10 }}>
+              Confirm Delete
+            </ThemedText>
+            <ThemedText style={{ fontSize: 14, color: subtitleColor, marginBottom: 20 }}>
+              Are you sure you want to delete Terminal {deleteConfirmId}?
+            </ThemedText>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 12 }}>
+              <TouchableOpacity
+                style={[styles.button, styles.cancelButton, { borderColor, paddingVertical: 8, paddingHorizontal: 16 }]}
+                onPress={() => setDeleteConfirmId(null)}
+              >
+                <ThemedText style={{ color: subtitleColor, fontWeight: '600' }}>Cancel</ThemedText>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.button, { backgroundColor: '#F44336', paddingVertical: 8, paddingHorizontal: 16 }]}
+                onPress={() => {
+                  const id = deleteConfirmId;
+                  setDeleteConfirmId(null);
+                  if (id) executeDelete(id);
+                }}
+              >
+                <ThemedText style={{ color: '#FFF', fontWeight: 'bold' }}>Delete</ThemedText>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>

@@ -134,13 +134,14 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "A rate for this Class on this From Date already exists." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.CreateUser || req.body?.ModifyUser || null;
     const insertQuery = `
       INSERT INTO tblClassRate (
         ClassCode, ClassName, FromDate, ToDate, Rate,
-        CreateUser, CreateDate, ModifyUser, ModifyDate
+        CreateUser, CreateDate
       ) VALUES (
         @ClassCode, @ClassName, @FromDate, @ToDate, @Rate,
-        'sys', GETDATE(), 'sys', GETDATE()
+        @CreateUser, GETDATE()
       )
     `;
 
@@ -150,6 +151,7 @@ router.post("/", async (req, res) => {
       .input('FromDate', sql.DateTime, fDate)
       .input('ToDate', sql.DateTime, tDate)
       .input('Rate', sql.Decimal(18, 2), numRate)
+      .input('CreateUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(insertQuery);
 
     res.json({ success: true, message: "Class Rate detail saved sucssfully." });
@@ -198,13 +200,14 @@ router.put("/", async (req, res) => {
       return res.status(400).json({ success: false, message: "Rate Should be Numeric." });
     }
 
+    const currentUser = req.headers['x-user-name'] || req.body?.ModifyUser || null;
     const updateQuery = `
       UPDATE tblClassRate SET 
         ClassName = @ClassName,
         FromDate = @FromDate,
         ToDate = @ToDate,
         Rate = @Rate,
-        ModifyUser = 'sys',
+        ModifyUser = @ModifyUser,
         ModifyDate = GETDATE()
       WHERE ClassCode = @ClassCode AND CAST(FromDate AS DATE) = CAST(@OriginalFromDate AS DATE)
     `;
@@ -216,6 +219,7 @@ router.put("/", async (req, res) => {
       .input('FromDate', sql.DateTime, fDate)
       .input('ToDate', sql.DateTime, tDate)
       .input('Rate', sql.Decimal(18, 2), numRate)
+      .input('ModifyUser', sql.VarChar, currentUser ? String(currentUser).substring(0, 50) : null)
       .query(updateQuery);
 
     if (result.rowsAffected[0] === 0) {
